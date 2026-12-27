@@ -1,0 +1,21 @@
+{
+  "id": "almacen",
+  "name": "Almacén",
+  "version": "0.2.0",
+  "description": "Explorador tipo Obsidian del Vault: carpetas, notas Markdown con editor WYSIWYG y lienzos Canvas.",
+  "apiVersion": 1,
+  "minAppVersion": "0.1.0",
+  "entry": "index.js",
+  "style": "style.css",
+  "permissions": ["vault.read", "vault.write", "settings", "i18n"],
+  "i18n": {
+    "es": {
+      "name": "Almacén",
+      "description": "Explorador tipo Obsidian del Vault: carpetas, notas Markdown con editor WYSIWYG y lienzos Canvas."
+    },
+    "en": {
+      "name": "Storage",
+      "description": "Obsidian-style vault explorer: folders, Markdown notes with a WYSIWYG editor, and Canvas boards."
+    }
+  }
+}

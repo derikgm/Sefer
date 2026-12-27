@@ -1,0 +1,43 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Tema claro */
+  --c-base: 248 250 252; /* slate-50 */
+  --c-surface: 255 255 255; /* white */
+  --c-elevated: 241 245 249; /* slate-100 */
+  --c-line: 226 232 240; /* slate-200 */
+  --c-ink: 15 23 42; /* slate-900 */
+  --c-dim: 71 85 105; /* slate-600 */
+  --c-mute: 148 163 184; /* slate-400 */
+  --c-hover: 241 245 249; /* slate-100 */
+}
+
+.dark {
+  /* Tema oscuro */
+  --c-base: 2 6 23; /* slate-950 */
+  --c-surface: 15 23 42; /* slate-900 */
+  --c-elevated: 30 41 59; /* slate-800 */
+  --c-line: 30 41 59; /* slate-800 */
+  --c-ink: 226 232 240; /* slate-200 */
+  --c-dim: 148 163 184; /* slate-400 */
+  --c-mute: 100 116 139; /* slate-500 */
+  --c-hover: 30 41 59; /* slate-800 */
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: rgb(var(--c-base));
+  color: rgb(var(--c-ink));
+}

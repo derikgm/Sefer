@@ -1,0 +1,49 @@
+export type Theme = "light" | "dark" | "system";
+
+const THEME_KEY = "sefer_theme";
+const AUTOSAVE_KEY = "sefer_autosave";
+
+export function getStoredTheme(): Theme {
+  const saved = localStorage.getItem(THEME_KEY);
+  return saved === "light" || saved === "dark" || saved === "system"
+    ? saved
+    : "system";
+}
+
+export function resolveTheme(theme: Theme): "light" | "dark" {
+  if (theme === "system") {
+    return window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  }
+  return theme;
+}
+
+export function applyTheme(theme: Theme): void {
+  const resolved = resolveTheme(theme);
+  document.documentElement.classList.toggle("dark", resolved === "dark");
+  document.documentElement.style.colorScheme = resolved;
+}
+
+export function saveTheme(theme: Theme): void {
+  localStorage.setItem(THEME_KEY, theme);
+  applyTheme(theme);
+}
+
+export function nextTheme(theme: Theme): Theme {
+  return theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
+}
+
+export const THEME_LABELS: Record<Theme, string> = {
+  light: "Claro",
+  dark: "Oscuro",
+  system: "Sistema",
+};
+
+export function getAutoSavePreference(): boolean {
+  return localStorage.getItem(AUTOSAVE_KEY) === "true";
+}
+
+export function saveAutoSavePreference(enabled: boolean): void {
+  localStorage.setItem(AUTOSAVE_KEY, enabled ? "true" : "false");
+}

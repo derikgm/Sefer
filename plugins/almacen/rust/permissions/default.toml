@@ -1,0 +1,12 @@
+[default]
+description = "Permisos por defecto del plugin Almacén (explorador del Vault: leer/guardar notas Markdown y lienzos Canvas, crear carpetas, renombrar/mover y eliminar entradas)."
+permissions = [
+    "allow-read-markdown",
+    "allow-save-markdown",
+    "allow-read-canvas",
+    "allow-save-canvas",
+    "allow-list-almacen",
+    "allow-create-folder",
+    "allow-rename-entry",
+    "allow-delete-entry",
+]

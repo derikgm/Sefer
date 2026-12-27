@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Plugins de Sefer — Documentación</title>
+    <meta
+      name="description"
+      content="Cómo crear, compilar e instalar plugins en una copia ya compilada de Sefer."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="sidebar" aria-label="Navegación de la documentación">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">S</span>
+          <div>
+            <strong>Sefer</strong>
+            <span>Documentación de plugins</span>
+          </div>
+        </div>
+        <label class="search">
+          <span class="sr-only">Buscar en la documentación</span>
+          <input id="search" type="search" placeholder="Buscar…" autocomplete="off" />
+        </label>
+        <nav id="nav">
+          <a href="#inicio">Inicio</a>
+          <a href="#arquitectura">Arquitectura</a>
+          <a href="#manifiesto">Manifiesto</a>
+          <a href="#sdk">SDK del host</a>
+          <a href="#vault">API del Vault</a>
+          <a href="#compilar">Compilar un plugin</a>
+          <a href="#instalar">Instalar en la app</a>
+          <a href="#ejemplo">Ejemplo completo</a>
+          <a href="#i18n">Idiomas</a>
+          <a href="#seguridad">Seguridad y límites</a>
+          <a href="#referencias">Referencias</a>
+        </nav>
+        <p class="sidebar-foot">apiVersion <code>1</code> · ADR-0012</p>
+      </aside>
+
+      <main id="content">
+        <header class="hero">
+          <p class="eyebrow">Guía para autores de plugins</p>
+          <h1>Crea plugins para Sefer</h1>
+          <p>
+            Sefer es una app de notas local-first que funciona sin plugins y permite
+            <strong>instalarlos en una copia ya compilada</strong>, sin recompilar
+            la aplicación. Los plugins se escriben en React/TypeScript, se compilan
+            a un bundle JS y se cargan desde la carpeta de datos de la app.
+          </p>
+          <div class="chips">
+            <span>Tauri 2 + React</span>
+            <span>API interna en Rust</span>
+            <span>Sin recompilar la app</span>
+          </div>
+        </header>
+
+        <section id="inicio">
+          <h2>Inicio rápido</h2>
+          <p>Un plugin instalable es una carpeta con tres archivos como máximo:</p>
+          <pre><code>mi-plugin/
+├── plugin.json     # manifiesto obligatorio
+├── index.js        # bundle IIFE ya compilado
+└── style.css       # CSS propio (opcional)</code></pre>
+          <ol>
+            <li>Escribes tu plugin en React/TS importando <code>@sefer/plugin-sdk</code>.</li>
+            <li>Compilas con Vite en modo librería <code>IIFE</code>, externalizando React y el SDK.</li>
+            <li>En Sefer abres <strong>Plugins → Instalar desde carpeta…</strong> y eliges esa carpeta.</li>
+          </ol>
+          <p>
+            ¿Quieres ver uno funcionando? El plugin <strong>Almacén</strong> (explorador
+            tipo Obsidian con Markdown y Canvas) vive en <code>plugins/almacen/</code>
+            y se compila con <code>npm run build:plugin</code>.
+          </p>
+        </section>
+
+        <section id="arquitectura">
+          <h2>Arquitectura</h2>
+          <p>
+            El núcleo de Sefer no importa ningún plugin de forma estática. Al arrancar
+            carga dos orígenes y los registra en el mismo <code>PluginRegistry</code>:
+          </p>
+          <div class="grid">
+            <article class="card">
+              <h3>Plugins instalados (runtime)</h3>
+              <p>
+                Se leen de <code>&lt;app_data_dir&gt;/plugins/&lt;id&gt;/</code>. Rust valida
+                el manifiesto, <code>minAppVersion</code> y la huella de integridad,
+                sirve <code>index.js</code>, <code>style.css</code> y assets del plugin,
+                hace copias de seguridad de la versión anterior (máx. 3) y guarda si
+                cada plugin está activado. El frontend evalúa el bundle inyectando
+                el objeto <code>SeferPluginRuntime</code> y acota su CSS al
+                contenedor <code>[data-sefer-plugin="&lt;id&gt;"]</code>.
+              </p>
+            </article>
+            <article class="card">
+              <h3>Plugins integrados (dev)</h3>
+              <p>
+                <code>vite.config.ts</code> descubre <code>plugins/&lt;id&gt;/index.tsx</code>
+                o paquetes NPM con <code>seferPlugin</code>. Útil para iterar dentro del
+                repositorio; las carpetas con <code>plugin.json</code> se excluyen de
+                este modo porque son plugins externos.
+              </p>
+            </article>
+          </div>
+          <p>
+            Los plugins de backend <strong>no son crates compilados dentro del binario</strong>.
+            En su lugar, el núcleo expone una API genérica de archivos del Vault
+            (<code>vault_fs_*</code>) y servicios del host a través del SDK; así un
+            plugin puede leer y escribir notas sin tocar Rust.
+          </p>
+        </section>
+
+        <section id="manifiesto">
+          <h2>Manifiesto <code>plugin.json</code></h2>
+          <pre><code>{
+  "id": "mi-plugin",
+  "name": "Mi plugin",
+  "version": "0.1.0",
+  "description": "Qué hace este plugin.",
+  "apiVersion": 1,
+  "minAppVersion": "0.1.0",
+  "entry": "index.js",
+  "style": "style.css",
+  "permissions": ["vault.read", "vault.write", "settings", "i18n"],
+  "i18n": {
+    "es": { "name": "Mi plugin", "description": "Qué hace este plugin." },
+    "en": { "name": "My plugin", "description": "What this plugin does." }
+  }
+}</code></pre>
+          <table>
+            <thead><tr><th>Campo</th><th>Obligatorio</th><th>Detalle</th></tr></thead>
+            <tbody>
+              <tr><td><code>id</code></td><td>sí</td><td>Único, <code>[a-zA-Z0-9._-]</code>, sin <code>..</code>, máx. 64 caracteres. Coincide con el nombre de la carpeta.</td></tr>
+              <tr><td><code>name</code></td><td>sí</td><td>Nombre mostrado en la interfaz.</td></tr>
+              <tr><td><code>version</code></td><td>no</td><td>Por defecto <code>0.0.0</code>.</td></tr>
+              <tr><td><code>description</code></td><td>no</td><td>Descripción breve.</td></tr>
+              <tr><td><code>apiVersion</code></td><td>no</td><td>Contrato del host; hoy se soporta <code>1</code>.</td></tr>
+              <tr><td><code>entry</code></td><td>no</td><td>Bundle JS relativo; por defecto <code>index.js</code>.</td></tr>
+              <tr><td><code>style</code></td><td>no</td><td>Hoja CSS relativa; se inyecta acotada al plugin.</td></tr>
+              <tr><td><code>minAppVersion</code></td><td>no</td><td>Versión mínima obligatoria de Sefer (semver); se comprueba al inspeccionar, instalar, listar y cargar.</td></tr>
+              <tr><td><code>permissions</code></td><td>no</td><td>Capacidades declaradas que habilitan las API: <code>vault.read</code>, <code>vault.write</code>, <code>settings</code>, <code>dialog</code>, <code>notification</code>, <code>i18n</code>.</td></tr>
+              <tr><td><code>i18n</code></td><td>no</td><td>Diccionarios por idioma (<code>es</code> como fallback) para metadatos <code>name</code>/<code>description</code> y textos del plugin.</td></tr>
+            </tbody>
+          </table>
+          <p class="note">
+            Las rutas de <code>entry</code> y <code>style</code> se validan en Rust:
+            no se admiten rutas absolutas, <code>..</code>, archivos ocultos ni enlaces
+            que salgan de la carpeta del plugin. Tamaño máximo de instalación: 20 MB.
+            La instalación registra un SHA-256 en <code>.integrity.json</code> y conserva
+            hasta 3 copias de la versión anterior.
+          </p>
+        </section>
+
+        <section id="sdk">
+          <h2>SDK del host (<code>@sefer/plugin-sdk</code>)</h2>
+          <p>
+            Al evaluar el bundle, Sefer inyecta <code>SeferPluginRuntime</code> con
+            <strong>una sola instancia de React</strong> (la de la app) y los servicios
+            del host. En tu código importas de <code>@sefer/plugin-sdk</code>; el
+            compilador lo externaliza a ese global.
+          </p>
+          <pre><code>import {
+  useI18n,
+  usePluginSetting,
+  vaultFs,
+  type PluginApi,
+  type PluginTabProps,
+  type SeferPluginMeta,
+} from "@sefer/plugin-sdk";</code></pre>
+          <table>
+            <thead><tr><th>Export</th><th>Para qué sirve</th></tr></thead>
+            <tbody>
+              <tr><td><code>React</code>, <code>jsxRuntime</code>, <code>ReactDOM</code></td><td>Instancias del host; nunca las incluyas en el bundle.</td></tr>
+              <tr><td><code>pluginId</code>, <code>appVersion</code>, <code>permissions</code></td><td>Identidad, versión de Sefer y permisos del plugin instalado.</td></tr>
+              <tr><td><code>invoke</code>, <code>listen</code></td><td>IPC de Tauri y eventos, acotados por permisos en plugins instalados.</td></tr>
+              <tr><td><code>readAsset()</code>, <code>readAssetDataUrl()</code></td><td>Lee assets de texto o binarios (imagen, fuente, wasm) de la carpeta del plugin.</td></tr>
+              <tr><td><code>useI18n()</code>, <code>translate()</code>, <code>t()</code>, <code>getCurrentLanguage()</code>, <code>getIntlLocale()</code></td><td>Internacionalización con el diccionario del manifiesto y formato de fechas.</td></tr>
+              <tr><td><code>usePluginSetting()</code>, <code>usePluginSettingsValues()</code>, <code>setPluginSetting()</code>, <code>resetPluginSettings()</code></td><td>Ajustes persistentes del plugin (requieren permiso <code>settings</code> y el <code>pluginId</code> propio).</td></tr>
+              <tr><td><code>vaultFs.*</code></td><td>API de archivos del Vault (sección siguiente).</td></tr>
+              <tr><td>Tipos</td><td><code>SeferPlugin</code>, <code>PluginApi</code>, <code>PluginTab</code>, <code>PluginTabProps</code>, <code>PluginCommand</code>, <code>PluginSettingsSchema</code>, <code>PluginManifest</code>, <code>InstalledPluginInfo</code>, <code>PluginInspection</code>, <code>VaultFsEntry</code>…</td></tr>
+            </tbody>
+          </table>
+          <h3>Forma declarativa o imperativa</h3>
+          <p>
+            El bundle debe exponer <code>SeferPluginBundle</code> con <code>default</code>
+            (objeto <code>SeferPlugin</code> o función <code>activate(api)</code>), o bien
+            <code>plugin</code> / <code>activate</code> como export nombrado junto a
+            <code>meta</code>. Los ids de pestañas y comandos se cualifican como
+            <code>&lt;pluginId&gt;:&lt;id&gt;</code>.
+          </p>
+        </section>
+
+        <section id="vault">
+          <h2>API del Vault (<code>vaultFs</code>)</h2>
+          <p>
+            El núcleo de Sefer ofrece comandos Rust acotados a los Vaults registrados.
+            Todo acceso pasa por rutas relativas con validaciones de seguridad.
+          </p>
+          <pre><code>const { entries } = await vaultFs.list(vault.path);
+const texto = await vaultFs.readMarkdown(vault.path, "notas/inicio.md");
+await vaultFs.saveMarkdown(vault.path, "notas/inicio.md", texto + "\n");</code></pre>
+          <table>
+            <thead><tr><th>Método</th><th>Comando IPC</th><th>Descripción</th></tr></thead>
+            <tbody>
+              <tr><td><code>list(vaultPath)</code></td><td><code>vault_fs_list</code></td><td>Lista recursiva de entradas.</td></tr>
+              <tr><td><code>readMarkdown</code> / <code>saveMarkdown</code></td><td><code>vault_fs_read_markdown</code> / <code>vault_fs_save_markdown</code></td><td>Lee/escribe <code>.md</code> y <code>.txt</code>.</td></tr>
+              <tr><td><code>readCanvas</code> / <code>saveCanvas</code></td><td><code>vault_fs_read_canvas</code> / <code>vault_fs_save_canvas</code></td><td>Lee/escribe <code>.canvas</code> JSON con <code>nodes</code> y <code>edges</code>.</td></tr>
+              <tr><td><code>createFolder</code></td><td><code>vault_fs_create_folder</code></td><td>Crea carpetas intermedias.</td></tr>
+              <tr><td><code>renameEntry</code></td><td><code>vault_fs_rename_entry</code></td><td>Renombra o mueve.</td></tr>
+              <tr><td><code>deleteEntry</code></td><td><code>vault_fs_delete_entry</code></td><td>Borra archivos o carpetas.</td></tr>
+            </tbody>
+          </table>
+          <p class="note">
+            Se rechazan rutas absolutas, <code>..</code>, nombres ocultos (iniciados
+            por <code>.</code>), enlaces simbólicos y Vaults no registrados. No se
+            puede mover una carpeta dentro de sí misma. Los métodos de lectura
+            exigen el permiso <code>vault.read</code> y los de escritura
+            <code>vault.write</code>; Rust comprueba el <code>pluginId</code> y la
+            integridad del plugin en cada llamada.
+          </p>
+        </section>
+
+        <section id="compilar">
+          <h2>Compilar un plugin</h2>
+          <p>
+            Compila con Vite en modo librería <code>IIFE</code> y deja fuera React y
+            el SDK. Tus dependencias propias (por ejemplo <code>@xyflow/react</code>
+            o <code>@tiptap/*</code>) sí se empaquetan dentro del bundle, pero
+            declara <code>define: { "process.env.NODE_ENV": JSON.stringify("production") }</code>:
+            el WebView no tiene <code>process</code> y las dependencias suelen
+            consultarlo. El host también aporta un shim mínimo al evaluar el bundle.
+          </p>
+          <pre><code>// vite.plugin.config.ts
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+export default defineConfig({
+  plugins: [react()],
+  define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  build: {
+    lib: {
+      entry: "index.tsx",
+      formats: ["iife"],
+      name: "SeferPluginBundle",
+      fileName: () => "index.js",
+    },
+    rollupOptions: {
+      external: [
+        "react", "react/jsx-runtime", "react-dom", "react-dom/client",
+        "@sefer/plugin-sdk", "@tauri-apps/api/core", "@tauri-apps/api/event",
+      ],
+      output: {
+        globals: {
+          "react": "SeferPluginRuntime.React",
+          "react/jsx-runtime": "SeferPluginRuntime.jsxRuntime",
+          "react-dom": "SeferPluginRuntime.ReactDOM",
+          "react-dom/client": "SeferPluginRuntime.ReactDOM",
+          "@sefer/plugin-sdk": "SeferPluginRuntime",
+          "@tauri-apps/api/core": "SeferPluginRuntime",
+          "@tauri-apps/api/event": "SeferPluginRuntime",
+        },
+        assetFileNames: (i) =&gt;
+          i.name?.endsWith(".css") ? "style.css" : "assets/[name][extname]",
+      },
+    },
+  },
+});</code></pre>
+          <p>
+            Para respetar los temas de Sefer, compila tu CSS con Tailwind usando los
+            tokens semánticos del host (<code>base</code>, <code>surface</code>,
+            <code>elevated</code>, <code>line</code>, <code>ink</code>, <code>dim</code>,
+            <code>mute</code>, <code>hover</code>) definidos como
+            <code>rgb(var(--c-*) / &lt;alpha-value&gt;)</code>. Consulta
+            <code>plugins/almacen/tailwind.plugin.config.js</code> como plantilla.
+          </p>
+          <p>
+            En el repositorio de Sefer: <code>npm run build:plugin</code> genera
+            <code>plugins/almacen/dist/</code> con <code>plugin.json</code>,
+            <code>index.js</code> y <code>style.css</code>.
+          </p>
+        </section>
+
+        <section id="instalar">
+          <h2>Instalar en la app</h2>
+          <ol>
+            <li>Abre <strong>Plugins</strong> en el riel de Sefer.</li>
+            <li>Pulsa <strong>Instalar desde carpeta…</strong> y elige la carpeta compilada.</li>
+            <li>
+              Sefer <strong>inspecciona el manifiesto antes de instalar</strong> y te
+              muestra nombre, versión, permisos declarados y la versión que se
+              reemplazaría si el plugin ya estaba instalado.
+            </li>
+            <li>
+              Al confirmar, valida <code>apiVersion</code> y <code>minAppVersion</code>,
+              guarda hasta 3 copias de la versión anterior en <code>.backups/</code>,
+              copia los archivos a <code>&lt;app_data_dir&gt;/plugins/&lt;id&gt;/</code>,
+              registra el SHA-256 en <code>.integrity.json</code> y activa el plugin.
+            </li>
+          </ol>
+          <p>
+            En la misma pantalla puedes activar o desactivar cada plugin, recargarlos
+            sin reiniciar (remontando su vista activa) y desinstalarlos, lo que también
+            borra sus ajustes. El estado se guarda en <code>plugins_state.json</code>,
+            los ajustes en <code>localStorage</code> (<code>sefer:plugin-settings</code>)
+            y un cambio externo en los archivos se avisa como alteración de integridad.
+          </p>
+        </section>
+
+        <section id="ejemplo">
+          <h2>Ejemplo mínimo</h2>
+          <pre><code>// index.tsx
+import { useI18n, type PluginApi, type PluginTabProps } from "@sefer/plugin-sdk";
+import "./plugin.css";
+
+function Panel({ vault }: PluginTabProps) {
+  const { t } = useI18n();
+  return (
+    &lt;div className="p-6 text-ink"&gt;
+      {vault ? `Vault activo: ${vault.name}` : "Sin vault activo"}
+    &lt;/div&gt;
+  );
+}
+
+export function activate(api: PluginApi) {
+  api.registerTab({ id: "panel", label: "Mi panel", component: Panel });
+  api.registerCommand({
+    id: "abrir",
+    title: "Mi plugin: abrir",
+    run: () =&gt; window.dispatchEvent(
+      new CustomEvent("sefer:navigate", {
+        detail: { tabId: `${api.pluginId}:panel` },
+      }),
+    ),
+  });
+  api.registerSettings({
+    fields: [{
+      key: "visible",
+      type: "boolean",
+      label: "Mostrar encabezado",
+      defaultValue: true,
+    }],
+  });
+}
+
+export const meta = { id: "mi-plugin", name: "Mi plugin", version: "0.1.0" };
+export default activate;</code></pre>
+          <p>
+            También puedes registrar componentes reutilizables con
+            <code>api.registerComponent(id, Componente)</code> para que otros plugins
+            los consuman a través del registro.
+          </p>
+        </section>
+
+        <section id="i18n">
+          <h2>Idiomas</h2>
+          <p>
+            Sefer incluye español (por defecto) e inglés, con fallback a español.
+            Los plugins pueden usar <code>useI18n()</code>, <code>api.t()</code>,
+            <code>translate(getCurrentLanguage(), clave)</code> y
+            <code>getIntlLocale()</code> para adaptar textos y fechas. Declara tus
+            propios textos en <code>plugin.json</code> bajo <code>i18n</code>:
+            <code>name</code> y <code>description</code> se localizan en la UI de
+            Plugins, y el resto de claves se resuelven con fallback a <code>es</code>
+            y luego al catálogo del host.
+          </p>
+          <pre><code>"i18n": {
+  "es": { "name": "Mi plugin", "description": "Qué hace." },
+  "en": { "name": "My plugin", "description": "What it does." }
+}</code></pre>
+          <p>
+            Las etiquetas registradas en <code>activate()</code> también pueden
+            localizarse al activarse el plugin.
+          </p>
+        </section>
+
+        <section id="seguridad">
+          <h2>Seguridad y límites</h2>
+          <ul>
+            <li>
+              <strong>Plugins de confianza:</strong> el código JS corre en el mismo
+              WebView que Sefer. No es un sandbox; instala solo plugins de fuentes
+              conocidas.
+            </li>
+            <li>
+              <strong>Permisos comprobados:</strong> los plugins instalados llevan un
+              <code>pluginId</code> enlazado. SDK y Rust verifican el permiso declarado
+              (<code>vault.read</code>, <code>vault.write</code>, <code>settings</code>,
+              <code>dialog</code>, <code>notification</code>) y la integridad antes de
+              atender llamadas. Los comandos de gestión de plugins son exclusivos del host.
+            </li>
+            <li>
+              <strong>CSP:</strong> solo se permite el origen propio; se bloquean
+              frames, objetos y formularios. Se permite <code>'unsafe-eval'</code>
+              porque los bundles instalables se evalúan en el WebView, pero no se
+              carga código remoto. Los bundles deben definir
+              <code>process.env.NODE_ENV</code> en compilación; el host inyecta
+              además un shim mínimo de <code>process</code> al evaluarlos.
+            </li>
+            <li>
+              <strong>Integridad y versiones:</strong> el SHA-256 de los archivos se
+              guarda en <code>.integrity.json</code>; si cambian por fuera de Sefer el
+              plugin se marca como alterado y pierde permisos hasta reinstalarlo.
+              <code>apiVersion: 1</code> y <code>minAppVersion</code> se validan; los
+              bundles incompatibles se rechazan con un mensaje visible.
+            </li>
+            <li>
+              <strong>CSS aislado:</strong> las reglas de <code>style.css</code> se
+              reescriben bajo <code>[data-sefer-plugin="&lt;id&gt;"]</code>, incluidos
+              <code>:root</code>, <code>html</code>, <code>body</code> y
+              <code>.dark</code>, para no alterar el tema del host.
+            </li>
+            <li>
+              <strong>Aislamiento de fallos:</strong> un error de carga o de render
+              no tumba la app; tras 3 errores de render el plugin se desactiva.
+            </li>
+            <li>
+              <strong>Nativo:</strong> Tauri no carga crates Rust dinámicamente. Si
+              un plugin necesita lógica nativa nueva, debe ampliarse la API del host
+              (o añadirse un runtime WASM/sidecar en el futuro).
+            </li>
+          </ul>
+        </section>
+
+        <section id="referencias">
+          <h2>Referencias en el repositorio</h2>
+          <ul>
+            <li><code>docs/ADR.md</code> — ADR-0012 (decisión de arquitectura).</li>
+            <li><code>docs/PLUGINS.md</code> — contrato completo y detalle de implementación.</li>
+            <li><code>src/plugins/sdk.ts</code> — SDK y objeto <code>SeferPluginRuntime</code>.</li>
+            <li><code>src/plugins/runtime.ts</code> — carga, evaluación e instalación.</li>
+            <li><code>src-tauri/src/plugins_host.rs</code> — manifiestos, assets y estado.</li>
+            <li><code>src-tauri/src/vault_fs.rs</code> — API de archivos del Vault.</li>
+            <li><code>plugins/almacen/</code> — plugin externo de referencia.</li>
+          </ul>
+        </section>
+
+        <footer>Documentación de Sefer · local-first, sin nube ni telemetría.</footer>
+      </main>
+    </div>
+    <script src="./app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,456 @@
+mod plugins_host;
+mod todos;
+mod vault_fs;
+use plugins_host::*;
+use todos::*;
+use vault_fs::*;
+
+use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::Path;
+use std::sync::Mutex;
+use tauri::{Emitter, Manager};
+use walkdir::WalkDir;
+
+// ── Tipos ───────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Vault {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileEntry {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NoteCard {
+    pub name: String,
+    pub path: String,
+    pub tags: Vec<String>,
+    pub preview: String,
+}
+
+struct AppState {
+    vaults: Mutex<Vec<Vault>>,
+    db: Mutex<Connection>,
+    watchers: Mutex<Vec<RecommendedWatcher>>,
+}
+
+// ── Fase 0: Comandos base ───────────────────────────────────────────────
+
+#[derive(Serialize)]
+struct HealthInfo {
+    name: String,
+    version: String,
+    tauri_version: String,
+}
+
+#[tauri::command]
+fn greet(name: &str) -> String {
+    format!("Hola, {name}. El núcleo Rust de Sefer está operativo.")
+}
+
+#[tauri::command]
+fn app_health(app: tauri::AppHandle) -> HealthInfo {
+    let package = app.package_info();
+    HealthInfo {
+        name: package.name.clone(),
+        version: package.version.to_string(),
+        tauri_version: tauri::VERSION.to_string(),
+    }
+}
+
+// ── Fase 1: Vaults y explorador ─────────────────────────────────────────
+
+#[tauri::command]
+fn add_vault(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    path: String,
+) -> Result<Vault, String> {
+    let p = Path::new(&path);
+    if !p.exists() || !p.is_dir() {
+        return Err(format!(
+            "La ruta no existe o no es un directorio: {}",
+            path
+        ));
+    }
+
+    // Si la carpeta ya está registrada, devolvemos el vault existente.
+    {
+        let vaults = state.vaults.lock().unwrap();
+        if let Some(existing) = vaults.iter().find(|v| v.path == path) {
+            return Ok(existing.clone());
+        }
+    }
+
+    // El nombre del vault es el nombre de la carpeta.
+    let name = p
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "Vault".to_string());
+
+    let vault = Vault {
+        id: uuid::Uuid::new_v4().to_string(),
+        name,
+        path: path.clone(),
+    };
+
+    // Watcher recursivo: notifica al frontend de cambios externos.
+    let watched_path = vault.path.clone();
+    let app_handle = app.clone();
+    let mut watcher = notify::recommended_watcher(move |res: Result<notify::Event, notify::Error>| {
+        if res.is_ok() {
+            let _ = app_handle.emit("vault-changed", &watched_path);
+        }
+    })
+    .map_err(|e| format!("No se pudo crear el watcher: {e}"))?;
+
+    watcher
+        .watch(p, RecursiveMode::Recursive)
+        .map_err(|e| format!("No se pudo observar el vault: {e}"))?;
+
+    state.vaults.lock().unwrap().push(vault.clone());
+    state.watchers.lock().unwrap().push(watcher);
+    Ok(vault)
+}
+
+#[tauri::command]
+fn list_vaults(state: tauri::State<'_, AppState>) -> Vec<Vault> {
+    state.vaults.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn scan_vault(path: String) -> Result<Vec<FileEntry>, String> {
+    let dir = Path::new(&path);
+    if !dir.exists() {
+        return Err("Ruta no encontrada".into());
+    }
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let p = entry.path();
+        entries.push(FileEntry {
+            name: p
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string(),
+            path: p.to_string_lossy().to_string(),
+            is_dir: p.is_dir(),
+        });
+    }
+    entries.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    Ok(entries)
+}
+
+// ── Fase 2: Notas básicas ───────────────────────────────────────────────
+
+#[tauri::command]
+fn read_note(path: String) -> Result<String, String> {
+    fs::read_to_string(&path).map_err(|e| format!("Error leyendo {}: {}", path, e))
+}
+
+#[tauri::command]
+fn save_note(path: String, content: String) -> Result<(), String> {
+    fs::write(&path, content).map_err(|e| format!("Error guardando {}: {}", path, e))
+}
+
+#[tauri::command]
+fn create_note(path: String) -> Result<(), String> {
+    if Path::new(&path).exists() {
+        return Err("El archivo ya existe".into());
+    }
+    fs::write(&path, "").map_err(|e| format!("Error creando {}: {}", path, e))
+}
+
+#[tauri::command]
+fn delete_note(path: String) -> Result<(), String> {
+    fs::remove_file(&path).map_err(|e| format!("Error borrando {}: {}", path, e))
+}
+
+#[tauri::command]
+fn rename_note(old_path: String, new_path: String) -> Result<(), String> {
+    fs::rename(&old_path, &new_path).map_err(|e| format!("Error renombrando: {}", e))
+}
+
+// ── Fase 3: Tags y cuadrículas ──────────────────────────────────────────
+
+/// Extrae tags del frontmatter YAML de un archivo .md.
+fn extract_tags_from_frontmatter(content: &str) -> Vec<String> {
+    let trimmed = content.trim_start();
+    if !trimmed.starts_with("---") {
+        return Vec::new();
+    }
+    let after_first = &trimmed[3..];
+    if let Some(end_idx) = after_first.find("\n---") {
+        let yaml_str = &after_first[..end_idx];
+        if let Ok(yaml) = serde_yaml::from_str::<serde_yaml::Value>(yaml_str) {
+            if let Some(tags) = yaml.get("tags") {
+                let mut result = Vec::new();
+                match tags {
+                    serde_yaml::Value::Sequence(seq) => {
+                        for v in seq {
+                            if let Some(s) = v.as_str() {
+                                result.push(s.trim().trim_start_matches('#').to_lowercase());
+                            }
+                        }
+                    }
+                    serde_yaml::Value::String(s) => {
+                        for t in s.split(',') {
+                            let t = t.trim().trim_start_matches('#').to_lowercase();
+                            if !t.is_empty() {
+                                result.push(t);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                result.retain(|t| !t.is_empty());
+                result.sort();
+                result.dedup();
+                return result;
+            }
+        }
+    }
+    Vec::new()
+}
+
+fn init_db(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "PRAGMA foreign_keys = ON;
+         CREATE TABLE IF NOT EXISTS notes (
+             path TEXT PRIMARY KEY,
+             vault_path TEXT NOT NULL,
+             name TEXT NOT NULL,
+             preview TEXT NOT NULL DEFAULT '',
+             updated_at INTEGER NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS note_tags (
+             note_path TEXT NOT NULL,
+             tag TEXT NOT NULL,
+             PRIMARY KEY (note_path, tag),
+             FOREIGN KEY (note_path) REFERENCES notes(path) ON DELETE CASCADE
+         );
+         CREATE INDEX IF NOT EXISTS idx_notes_vault ON notes(vault_path);
+         CREATE INDEX IF NOT EXISTS idx_note_tags_tag ON note_tags(tag);",
+    )
+    .map_err(|e| format!("Error inicializando base de datos: {e}"))
+}
+
+/// Escanea recursivamente un vault, devuelve las notas con tags y
+/// actualiza el índice SQLite (tablas notes y note_tags).
+#[tauri::command]
+fn get_notes_with_tags(
+    state: tauri::State<'_, AppState>,
+    vault_path: String,
+) -> Result<Vec<NoteCard>, String> {
+    let root = Path::new(&vault_path);
+    if !root.exists() {
+        return Err("Vault no encontrado".into());
+    }
+
+    let mut notes: Vec<NoteCard> = Vec::new();
+
+    for entry in WalkDir::new(root)
+        .follow_links(true)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+        if ext != "md" && ext != "txt" {
+            continue;
+        }
+
+        let content = match fs::read_to_string(path) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+
+        let tags = if ext == "md" {
+            extract_tags_from_frontmatter(&content)
+        } else {
+            Vec::new()
+        };
+
+        let body = if content.trim_start().starts_with("---") {
+            let trimmed = content.trim_start();
+            if let Some(end) = trimmed[3..].find("\n---") {
+                trimmed[end + 7..].trim_start()
+            } else {
+                trimmed
+            }
+        } else {
+            content.trim_start()
+        };
+        let preview: String = body.chars().take(120).collect();
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+
+        notes.push(NoteCard {
+            name,
+            path: path.to_string_lossy().to_string(),
+            tags,
+            preview: preview.replace('\n', " "),
+        });
+    }
+
+    notes.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+
+    // Actualizar índice SQLite.
+    let conn = state.db.lock().unwrap();
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| format!("Error iniciando transacción: {e}"))?;
+    tx.execute("DELETE FROM notes WHERE vault_path = ?1", params![vault_path])
+        .map_err(|e| format!("Error limpiando índice: {e}"))?;
+
+    let now = chrono::Utc::now().timestamp();
+    {
+        let mut insert_note = tx
+            .prepare_cached(
+                "INSERT OR REPLACE INTO notes (path, vault_path, name, preview, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+            )
+            .map_err(|e| e.to_string())?;
+        let mut insert_tag = tx
+            .prepare_cached(
+                "INSERT OR IGNORE INTO note_tags (note_path, tag) VALUES (?1, ?2)",
+            )
+            .map_err(|e| e.to_string())?;
+
+        for note in &notes {
+            insert_note
+                .execute(params![note.path, vault_path, note.name, note.preview, now])
+                .map_err(|e| e.to_string())?;
+            for tag in &note.tags {
+                insert_tag
+                    .execute(params![note.path, tag])
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+
+    Ok(notes)
+}
+
+/// Devuelve todos los tags únicos del vault desde el índice SQLite.
+#[tauri::command]
+fn get_all_tags(
+    state: tauri::State<'_, AppState>,
+    vault_path: String,
+) -> Result<Vec<String>, String> {
+    let conn = state.db.lock().unwrap();
+    let mut stmt = conn
+        .prepare(
+            "SELECT DISTINCT t.tag FROM note_tags t
+             JOIN notes n ON n.path = t.note_path
+             WHERE n.vault_path = ?1
+             ORDER BY t.tag",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params![vault_path], |row| row.get::<_, String>(0))
+        .map_err(|e| e.to_string())?;
+    let mut tags = Vec::new();
+    for row in rows {
+        tags.push(row.map_err(|e| e.to_string())?);
+    }
+    Ok(tags)
+}
+
+// ── Entry point ─────────────────────────────────────────────────────────
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .setup(|app| {
+            let data_dir = app
+                .path()
+                .app_data_dir()
+                .map_err(|e| format!("No se pudo obtener app_data_dir: {e}"))?;
+            fs::create_dir_all(&data_dir)
+                .map_err(|e| format!("No se pudo crear app_data_dir: {e}"))?;
+            let conn = Connection::open(data_dir.join("sefer.db"))
+                .map_err(|e| format!("No se pudo abrir SQLite: {e}"))?;
+            init_db(&conn)?;
+            init_todo_schema(&conn)?;
+            app.manage(AppState {
+                vaults: Mutex::new(Vec::new()),
+                db: Mutex::new(conn),
+                watchers: Mutex::new(Vec::new()),
+            });
+            start_reminder_loop(app.handle().clone());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            app_health,
+            add_vault,
+            list_vaults,
+            scan_vault,
+            read_note,
+            save_note,
+            create_note,
+            delete_note,
+            rename_note,
+            get_notes_with_tags,
+            get_all_tags,
+            list_todo_lists,
+            create_todo_list,
+            update_todo_list,
+            delete_todo_list,
+            list_todos,
+            create_todo,
+            update_todo,
+            delete_todo,
+            set_todo_done,
+            schedule_reminder,
+            cancel_reminder,
+            list_reminders,
+            list_due_reminders,
+            scheduler_info,
+            export_ics,
+            import_ics,
+            vault_fs_list,
+            vault_fs_read_markdown,
+            vault_fs_save_markdown,
+            vault_fs_read_canvas,
+            vault_fs_save_canvas,
+            vault_fs_create_folder,
+            vault_fs_rename_entry,
+            vault_fs_delete_entry,
+            list_installed_plugins,
+            inspect_plugin_folder,
+            read_plugin_asset,
+            read_plugin_asset_base64,
+            install_plugin_from_folder,
+            uninstall_plugin,
+            set_plugin_enabled,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error mientras se ejecutaba la aplicación Sefer");
+}
