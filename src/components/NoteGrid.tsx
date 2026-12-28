@@ -81,7 +81,7 @@ export default function NoteGrid({
             { count: filteredNotes.length },
           )}
           {selectedTag && (
-            <span className="text-amber-600 dark:text-amber-400 ml-1">
+            <span className="text-accent-600 dark:text-accent-400 ml-1">
               #{selectedTag}
             </span>
           )}
@@ -96,7 +96,7 @@ export default function NoteGrid({
                 onClick={() => changeColumns(c)}
                 className={`w-7 h-7 text-xs font-bold rounded flex items-center justify-center transition-colors ${
                   columns === c
-                    ? "bg-amber-600 text-white"
+                    ? "bg-accent-600 text-accent-ink"
                     : "bg-elevated text-dim hover:bg-hover hover:text-ink"
                 }`}
               >
@@ -106,7 +106,7 @@ export default function NoteGrid({
           </div>
           <button
             onClick={onCreateNote}
-            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium rounded-md transition-colors"
+            className="px-3 py-1.5 bg-accent-600 hover:bg-accent-500 text-accent-ink text-sm font-medium rounded-md transition-colors"
           >
             {t("notes.new")}
           </button>
@@ -126,7 +126,7 @@ export default function NoteGrid({
             <div
               key={note.path}
               onClick={() => onOpenNote(note)}
-              className="group p-4 bg-surface border border-line rounded-lg cursor-pointer hover:border-amber-500/50 hover:bg-hover transition-all"
+              className="group p-4 bg-surface border border-line rounded-lg cursor-pointer hover:border-accent-500/50 hover:bg-hover transition-all"
             >
               <div className="flex items-start justify-between gap-2 mb-1">
                 <h3 className="font-medium text-ink truncate">{note.name}</h3>
@@ -149,7 +149,7 @@ export default function NoteGrid({
                   {note.tags.map((t) => (
                     <span
                       key={t}
-                      className="text-[10px] px-1.5 py-0.5 bg-elevated text-amber-600 dark:text-amber-400 rounded"
+                      className="text-[10px] px-1.5 py-0.5 bg-elevated text-accent-600 dark:text-accent-400 rounded"
                     >
                       #{t}
                     </span>

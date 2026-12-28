@@ -32,25 +32,25 @@ function TrashIcon() {
   return (<svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M19 7l-.9 12.1a2 2 0 01-2 1.9H7.9a2 2 0 01-2-1.9L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3m-9 0h14" /></svg>);
 }
 
-const PRIORITY_STYLES: Record<number, string> = { 1: "text-sky-500", 2: "text-amber-500", 3: "text-red-500" };
+const PRIORITY_STYLES: Record<number, string> = { 1: "text-sky-500", 2: "text-accent-500", 3: "text-red-500" };
 
 export default function TodoRow({ todo, list, now, showList = false, onToggle, onOpen, onDelete, onOpenNote }: TodoRowProps) {
   const { t } = useI18n();
   const nowDate = new Date(now * 1000);
   const tone = todo.dueAt != null ? dueTone(todo.dueAt, nowDate, todo.done) : "normal";
-  const dueClass = tone === "overdue" ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30" : tone === "today" ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30" : tone === "soon" ? "bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/25" : "bg-elevated text-dim border-line";
-  const reminderTone = todo.remindAt != null && !todo.done && todo.remindAt <= now ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30" : "bg-elevated text-dim border-line";
+  const dueClass = tone === "overdue" ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30" : tone === "today" ? "bg-accent-500/10 text-accent-600 dark:text-accent-400 border-accent-500/30" : tone === "soon" ? "bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/25" : "bg-elevated text-dim border-line";
+  const reminderTone = todo.remindAt != null && !todo.done && todo.remindAt <= now ? "bg-accent-500/10 text-accent-600 dark:text-accent-400 border-accent-500/30" : "bg-elevated text-dim border-line";
 
   return (
     <div className="group flex items-start gap-3 px-3 py-2.5 rounded-lg hover:bg-hover transition-colors">
-      <button type="button" onClick={() => onToggle(todo)} aria-label={todo.done ? t("todoRow.markPending") : t("todoRow.markDone")} title={todo.done ? t("todoRow.markPending") : t("todoRow.markDone")} className={`mt-0.5 w-[18px] h-[18px] shrink-0 rounded-full border flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${todo.done ? "bg-amber-500 border-amber-500 text-white" : "border-line hover:border-amber-500 text-transparent"}`}>
+      <button type="button" onClick={() => onToggle(todo)} aria-label={todo.done ? t("todoRow.markPending") : t("todoRow.markDone")} title={todo.done ? t("todoRow.markPending") : t("todoRow.markDone")} className={`mt-0.5 w-[18px] h-[18px] shrink-0 rounded-full border flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${todo.done ? "bg-accent-500 border-accent-500 text-accent-ink" : "border-line hover:border-accent-500 text-transparent"}`}>
         <CheckIcon />
       </button>
 
       <button type="button" onClick={() => onOpen(todo)} className="flex-1 min-w-0 text-left focus:outline-none" title={t("todoRow.edit")}>
         <span className="flex items-center gap-1.5 min-w-0">
           <span className={`text-sm font-medium truncate ${todo.done ? "line-through text-mute" : "text-ink"}`}>{todo.title}</span>
-          {todo.priority > 0 && <span className={`shrink-0 ${PRIORITY_STYLES[todo.priority] ?? "text-amber-500"}`} title={t("todoRow.priority", { level: todo.priority })}><FlagIcon /></span>}
+          {todo.priority > 0 && <span className={`shrink-0 ${PRIORITY_STYLES[todo.priority] ?? "text-accent-500"}`} title={t("todoRow.priority", { level: todo.priority })}><FlagIcon /></span>}
         </span>
         {todo.notes.trim() && <span className="block text-xs text-mute truncate mt-0.5">{todo.notes.trim().split("\n")[0]}</span>}
         <span className="flex flex-wrap items-center gap-1.5 mt-1.5">
@@ -63,7 +63,7 @@ export default function TodoRow({ todo, list, now, showList = false, onToggle, o
       </button>
 
       {onOpenNote && todo.notePath && (
-        <button type="button" onClick={() => onOpenNote(todo.notePath as string)} aria-label={t("todoRow.openLinkedNote")} title={t("todoRow.openLinkedNoteTitle", { path: todo.notePath })} className="mt-0.5 p-1 rounded text-mute hover:text-amber-500 hover:bg-amber-500/10 opacity-0 group-hover:opacity-100 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 transition">
+        <button type="button" onClick={() => onOpenNote(todo.notePath as string)} aria-label={t("todoRow.openLinkedNote")} title={t("todoRow.openLinkedNoteTitle", { path: todo.notePath })} className="mt-0.5 p-1 rounded text-mute hover:text-accent-500 hover:bg-accent-500/10 opacity-0 group-hover:opacity-100 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition">
           <NoteIcon />
         </button>
       )}

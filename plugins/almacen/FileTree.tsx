@@ -59,7 +59,7 @@ export function FolderIcon({ open }: { open?: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="h-4 w-4 shrink-0 text-amber-500/80"
+      className="h-4 w-4 shrink-0 text-accent-500/80"
       fill="none"
       stroke="currentColor"
       strokeWidth={1.8}
@@ -207,7 +207,7 @@ function InlineInput({
           }
         }}
         onContextMenu={(e) => e.stopPropagation()}
-        className="min-w-0 flex-1 rounded-md border border-amber-500/50 bg-elevated px-1.5 py-0.5 text-xs text-ink outline-none focus:border-amber-500"
+        className="min-w-0 flex-1 rounded-md border border-accent-500/50 bg-elevated px-1.5 py-0.5 text-xs text-ink outline-none focus:border-accent-500"
       />
     </div>
   );
@@ -374,9 +374,9 @@ export default function FileTree({
             onDrop={(e) => dropOnTarget(e, dropFolder)}
             className={`flex w-full items-center gap-1.5 rounded-md py-1 pr-1.5 text-left text-[13px] transition-colors ${
               isActive
-                ? "bg-amber-500/15 font-medium text-amber-700 dark:text-amber-300"
+                ? "bg-accent-500/15 font-medium text-accent-700 dark:text-accent-300"
                 : "text-dim hover:bg-hover hover:text-ink"
-            } ${isDragOver || (canHighlight && isDragOver) ? "ring-1 ring-inset ring-amber-500/60 bg-amber-500/10" : ""}`}
+            } ${isDragOver || (canHighlight && isDragOver) ? "ring-1 ring-inset ring-accent-500/60 bg-accent-500/10" : ""}`}
             style={{ paddingLeft: `${8 + depth * 12}px` }}
             title={node.relativePath}
           >
@@ -427,7 +427,7 @@ export default function FileTree({
       ) : (
         <div
           className={`min-h-[60px] rounded-md ${
-            rootDragOver ? "bg-amber-500/5 ring-1 ring-inset ring-amber-500/30" : ""
+            rootDragOver ? "bg-accent-500/5 ring-1 ring-inset ring-accent-500/30" : ""
           }`}
         >
           {renderNodes(roots, 0)}

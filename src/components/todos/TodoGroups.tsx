@@ -70,7 +70,7 @@ export default function TodoGroups({ todos, lists, now, showList, emptyMessage, 
         return (
           <section key={name}>
             <div className="flex items-center gap-2 mb-1.5 px-1">
-              <h3 className={`text-[11px] font-bold uppercase tracking-wider ${name === labels.overdue ? "text-red-600 dark:text-red-400" : name === labels.today ? "text-amber-600 dark:text-amber-400" : "text-mute"}`}>{name}</h3>
+              <h3 className={`text-[11px] font-bold uppercase tracking-wider ${name === labels.overdue ? "text-red-600 dark:text-red-400" : name === labels.today ? "text-accent-600 dark:text-accent-400" : "text-mute"}`}>{name}</h3>
               <span className="text-[10px] text-mute">{items.length}</span>
               <span className="flex-1 h-px bg-line" />
             </div>

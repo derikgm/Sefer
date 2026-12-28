@@ -69,7 +69,7 @@ export default function UnsavedChangesDialog({
             type="button"
             onClick={onSave}
             disabled={busy}
-            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium transition-colors disabled:opacity-50"
+            className="px-3 py-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 text-accent-ink text-xs font-medium transition-colors disabled:opacity-50"
           >
             {busy ? t("common.loading") : saveLabel}
           </button>

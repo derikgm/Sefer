@@ -269,6 +269,13 @@ la app mientras hay cambios locales, se muestra un aviso de conflicto.
   **Opciones** (español/inglés); diccionarios propios en `src/i18n/index.tsx`
   con fallback al español, persistencia en `sefer_language` y fechas
   localizadas con `Intl`. Plugins y núcleo usan el mismo sistema. Ver ADR-0011.
+- **Editor compacto y etiquetas como propiedades:** sin cabecera duplicada,
+  barra fina de iconos, banda de etiquetas con chips y autocompletado
+  sincronizada con el frontmatter YAML, y círculo de cambios pendientes junto a
+  la pestaña. Ver ADR-0014.
+- **Paleta negro carbón + amarillo:** negros `#121212`–`#2e2e2e` en oscuro con
+  acento amarillo vivo y papel cálido con amarillo profundo en claro; token
+  `accent-*` compartido con los plugins. Ver ADR-0014.
 - **Recordatorios (Todos):** el aviso de que solo suenan con la app abierta es
   descartable con una X y la decisión se recuerda en `localStorage`
   (`sefer_todos_reminder_notice_dismissed`); la nota vinculada de una tarea se

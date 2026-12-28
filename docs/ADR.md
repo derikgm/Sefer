@@ -489,3 +489,40 @@ recompilar para distribuirlos.
   formularios, y permite `'unsafe-eval'` porque los bundles instalables se
   evalúan con `new Function` en el WebView. Un endurecimiento futuro requerirá
   un esquema de assets firmados o sandbox.
+
+---
+
+## ADR-0014 — Editor compacto con propiedades de etiquetas y paleta negro carbón + amarillo
+
+- **Estado:** aceptado (implementado)
+- **Contexto:** con las pestañas (ADR-0013) el editor mantenía una cabecera
+  duplicada de título y botones Guardar/Cerrar, mientras las etiquetas solo se
+  podían editar a mano en el frontmatter YAML. Además, la paleta anterior
+  (azul pizarra + ámbar) resultaba demasiado genérica y el acento no estaba
+  centralizado como token semántico.
+- **Decisión:**
+  - El editor pierde su cabecera de guardar/cerrar: la barra de pestañas ya
+    identifica la nota. Queda una barra fina de iconos (Guardar, Renombrar,
+    Añadir etiqueta, Cerrar) y un estado textual de guardado, y en la pestaña un
+    círculo amarillo con halo indica cambios sin guardar cuando el autoguardado
+    está desactivado.
+  - Debajo, una banda de propiedades muestra las etiquetas como chips `#tag`
+    con `×`, un botón «Añadir etiqueta» con autocompletado desde `get_all_tags`
+    y un aviso en notas `.txt` de que las etiquetas solo aplican a `.md`.
+  - Un módulo `src/frontmatter.ts` parsea y recompone el frontmatter
+    preservando el resto de claves y el separador de líneas; soporta `tags` en
+    formato inline `[a, b]`, separado por comas y lista YAML, y normaliza las
+    etiquetas con el mismo criterio que el índice SQLite del backend.
+  - La paleta pasa a negro carbón en oscuro (`#121212`, `#181818`, `#202020`,
+    `#2e2e2e`) con amarillo vivo y papel cálido con amarillo profundo en claro.
+    Las clases `amber-*` se sustituyen por un token semántico `accent-*`
+    respaldado por variables `--c-accent-*`, compartido entre app, plugin
+    Almacén (que debe recompilarse) y sitio de documentación.
+- **Consecuencias:**
+  - Gestionar etiquetas deja de requerir editar YAML a mano sin perder otras
+    propiedades de la nota.
+  - El plugin Almacén y cualquier plugin que use las clases `accent-*` se
+    alinean automáticamente con el tema; los plugins con clases `amber-*`
+    propias conservarán su color hasta que se actualicen.
+  - El círculo de cambios pendientes y la barra de acciones solo aparecen en su
+    contexto (pestaña/editor), sin añadir altura innecesaria a la ventana.

@@ -687,7 +687,7 @@ export default function AlmacenView({ vault }: PluginTabProps) {
   if (!vault) {
     return (
       <div className="flex flex-col items-center justify-center h-full p-6 text-center">
-        <span className="inline-block px-2 py-0.5 text-[10px] uppercase tracking-wider rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 mb-3">
+        <span className="inline-block px-2 py-0.5 text-[10px] uppercase tracking-wider rounded-full bg-accent-500/10 text-accent-600 dark:text-accent-400 border border-accent-500/30 mb-3">
           {t("almacen.pluginBadge")}
         </span>
         <p className="text-lg text-ink font-medium mb-1">
@@ -805,7 +805,7 @@ export default function AlmacenView({ vault }: PluginTabProps) {
               <span
                 className={`text-[11px] ${
                   dirty
-                    ? "text-amber-600 dark:text-amber-400"
+                    ? "text-accent-600 dark:text-accent-400"
                     : savedFlash
                       ? "text-emerald-600 dark:text-emerald-400"
                       : "text-mute"
@@ -829,7 +829,7 @@ export default function AlmacenView({ vault }: PluginTabProps) {
                     : saveCanvasNow())
                 }
                 disabled={!dirty || saving}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25 border border-amber-500/30 transition-colors disabled:opacity-40 disabled:cursor-default"
+                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-accent-500/15 text-accent-600 dark:text-accent-400 hover:bg-accent-500/25 border border-accent-500/30 transition-colors disabled:opacity-40 disabled:cursor-default"
                 title={t("almacen.saveShortcut")}
               >
                 {t("almacen.save")}
@@ -876,7 +876,7 @@ export default function AlmacenView({ vault }: PluginTabProps) {
               <button
                 type="button"
                 onClick={() => startCreate("markdown", "")}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25 border border-amber-500/30 transition-colors"
+                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-accent-500/15 text-accent-600 dark:text-accent-400 hover:bg-accent-500/25 border border-accent-500/30 transition-colors"
               >
                 {t("almacen.newMarkdown")}
               </button>

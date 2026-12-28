@@ -72,7 +72,7 @@ function AlmacenTextNode({ id, data, selected }: NodeProps<AlmacenNode>) {
     <div
       className={`w-full h-full rounded-xl border-2 bg-surface shadow-sm transition-colors ${
         selected
-          ? "border-amber-500 dark:border-amber-400 shadow-md"
+          ? "border-accent-500 dark:border-accent-400 shadow-md"
           : "border-line"
       }`}
     >
@@ -82,7 +82,7 @@ function AlmacenTextNode({ id, data, selected }: NodeProps<AlmacenNode>) {
           id={handleId(side, "target")}
           type="target"
           position={POSITION[side]}
-          className="!w-2.5 !h-2.5 !bg-amber-500 !border-0"
+          className="!w-2.5 !h-2.5 !bg-accent-500 !border-0"
         />
       ))}
       {SIDES.map((side) => (
@@ -91,7 +91,7 @@ function AlmacenTextNode({ id, data, selected }: NodeProps<AlmacenNode>) {
           id={handleId(side, "source")}
           type="source"
           position={POSITION[side]}
-          className="!w-2.5 !h-2.5 !bg-amber-500 !border-0"
+          className="!w-2.5 !h-2.5 !bg-accent-500 !border-0"
         />
       ))}
       {data.raw ? (
@@ -302,7 +302,7 @@ function CanvasInner({ document, onChange, showMinimap }: CanvasInnerProps) {
         <button
           type="button"
           onClick={addTextNode}
-          className="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25 border border-amber-500/30 transition-colors"
+          className="px-3 py-1.5 rounded-lg text-xs font-medium bg-accent-500/15 text-accent-600 dark:text-accent-400 hover:bg-accent-500/25 border border-accent-500/30 transition-colors"
         >
           + Nota
         </button>

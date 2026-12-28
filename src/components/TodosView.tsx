@@ -50,13 +50,13 @@ const TOAST_STYLES: Record<ToastTone, string> = {
   info: "border-line bg-surface",
   success: "border-emerald-500/40 bg-surface",
   error: "border-red-500/40 bg-surface",
-  reminder: "border-amber-500/60 bg-surface",
+  reminder: "border-accent-500/60 bg-surface",
 };
 const TOAST_ICON: Record<ToastTone, string> = {
-  info: "text-amber-500",
+  info: "text-accent-500",
   success: "text-emerald-500",
   error: "text-red-500",
-  reminder: "text-amber-500",
+  reminder: "text-accent-500",
 };
 
 export default function TodosView({ activeVault, onOpenNote }: TodosViewProps) {
@@ -285,19 +285,19 @@ export default function TodosView({ activeVault, onOpenNote }: TodosViewProps) {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <select value={selectedListId ?? ""} onChange={(e) => selectList(e.target.value || null)} aria-label={t("todos.allLists")} className="px-2.5 py-2 rounded-lg border border-line bg-surface text-xs text-ink focus:outline-none focus:ring-2 focus:ring-amber-500/60 max-w-[10rem]">
+            <select value={selectedListId ?? ""} onChange={(e) => selectList(e.target.value || null)} aria-label={t("todos.allLists")} className="px-2.5 py-2 rounded-lg border border-line bg-surface text-xs text-ink focus:outline-none focus:ring-2 focus:ring-accent-500/60 max-w-[10rem]">
               <option value="">{t("todos.allLists")}</option>
               {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select>
             <button type="button" onClick={() => void handleImport()} className="px-2.5 py-2 rounded-lg border border-line bg-surface text-xs font-medium text-dim hover:text-ink hover:bg-hover transition-colors" title={t("todos.importAction")}>{t("todos.importAction")}</button>
             <button type="button" onClick={() => void handleExport()} className="px-2.5 py-2 rounded-lg border border-line bg-surface text-xs font-medium text-dim hover:text-ink hover:bg-hover transition-colors" title={t("todos.exportAction")}>{t("todos.exportAction")}</button>
-            <button type="button" onClick={() => setEditor({ todo: null, defaultDueAt: null })} className="px-3 py-2 rounded-lg bg-amber-500 text-white text-xs font-semibold hover:bg-amber-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">{t("todos.newTask")}</button>
+            <button type="button" onClick={() => setEditor({ todo: null, defaultDueAt: null })} className="px-3 py-2 rounded-lg bg-accent-500 text-accent-ink text-xs font-semibold hover:bg-accent-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400">{t("todos.newTask")}</button>
           </div>
         </div>
 
         {scheduler && !scheduler.backgroundWhenClosed && !reminderNoticeDismissed && (
-          <div className="flex items-start gap-2 px-3 py-2 mb-4 rounded-lg border border-amber-500/25 bg-amber-500/5 text-[11px] text-dim leading-relaxed">
-            <svg className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+          <div className="flex items-start gap-2 px-3 py-2 mb-4 rounded-lg border border-accent-500/25 bg-accent-500/5 text-[11px] text-dim leading-relaxed">
+            <svg className="w-4 h-4 text-accent-500 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0m6 0H9" />
             </svg>
             <span className="flex-1 min-w-0">{t("todos.reminderBanner")}</span>
@@ -314,7 +314,7 @@ export default function TodosView({ activeVault, onOpenNote }: TodosViewProps) {
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="inline-flex rounded-lg border border-line bg-surface p-0.5">
             {(["lista", "calendario"] as ViewMode[]).map((mode) => (
-              <button key={mode} type="button" onClick={() => setViewMode(mode)} className={`px-3 py-1.5 rounded-md text-xs font-medium capitalize transition-colors ${viewMode === mode ? "bg-amber-500/15 text-amber-600 dark:text-amber-400" : "text-dim hover:text-ink"}`}>
+              <button key={mode} type="button" onClick={() => setViewMode(mode)} className={`px-3 py-1.5 rounded-md text-xs font-medium capitalize transition-colors ${viewMode === mode ? "bg-accent-500/15 text-accent-600 dark:text-accent-400" : "text-dim hover:text-ink"}`}>
                 {mode === "lista" ? t("todos.listView") : t("todos.calendarView")}
               </button>
             ))}
@@ -334,10 +334,10 @@ export default function TodosView({ activeVault, onOpenNote }: TodosViewProps) {
 
         {viewMode === "lista" && filter !== "completadas" && (
           <div className="mb-4">
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-line bg-surface focus-within:ring-2 focus-within:ring-amber-500/50">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-line bg-surface focus-within:ring-2 focus-within:ring-accent-500/50">
               <svg className="w-4 h-4 text-mute shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14M5 12h14" /></svg>
               <input type="text" value={quickTitle} onChange={(e) => setQuickTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void handleQuickAdd(); }} placeholder={selectedList ? t("todos.quickAddPlaceholder", { list: selectedList.name }) : lists[0] ? t("todos.quickAddPlaceholder", { list: lists[0].name }) : t("todos.quickAddPlaceholderFallback")} className="flex-1 min-w-0 bg-transparent text-sm text-ink placeholder:text-mute focus:outline-none py-1.5" />
-              {quickTitle.trim() && <button type="button" onClick={() => void handleQuickAdd()} disabled={quickBusy} className="px-2.5 py-1 rounded-md bg-amber-500 text-white text-xs font-medium hover:bg-amber-600 disabled:opacity-60 transition-colors">{t("todos.add")}</button>}
+              {quickTitle.trim() && <button type="button" onClick={() => void handleQuickAdd()} disabled={quickBusy} className="px-2.5 py-1 rounded-md bg-accent-500 text-accent-ink text-xs font-medium hover:bg-accent-600 disabled:opacity-60 transition-colors">{t("todos.add")}</button>}
             </div>
           </div>
         )}

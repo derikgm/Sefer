@@ -41,7 +41,7 @@ export default function NoteTabBar({
         aria-label={t("tabs.showGrid")}
         className={`h-full px-3 flex items-center gap-1.5 text-xs border-r border-line shrink-0 transition-colors ${
           activeTabId === null
-            ? "bg-base text-ink border-t-2 border-t-amber-500"
+            ? "bg-base text-ink border-t-2 border-t-accent-500"
             : "text-dim hover:text-ink hover:bg-hover"
         }`}
       >
@@ -59,7 +59,7 @@ export default function NoteTabBar({
               aria-selected={active}
               className={`group flex items-center gap-1.5 h-full px-3 border-r border-line text-xs shrink-0 max-w-56 transition-colors ${
                 active
-                  ? "bg-base text-ink border-t-2 border-t-amber-500"
+                  ? "bg-base text-ink border-t-2 border-t-accent-500"
                   : "text-dim hover:text-ink hover:bg-hover border-t-2 border-t-transparent"
               }`}
             >
@@ -73,7 +73,7 @@ export default function NoteTabBar({
               </button>
               {tab.dirty && !autoSave && (
                 <span
-                  className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
+                  className="w-2 h-2 rounded-full bg-accent-500 ring-2 ring-accent-500/25 shrink-0"
                   title={t("editor.unsaved")}
                   aria-label={t("editor.unsaved")}
                 />

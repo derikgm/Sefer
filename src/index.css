@@ -3,27 +3,41 @@
 @tailwind utilities;
 
 :root {
-  /* Tema claro */
-  --c-base: 248 250 252; /* slate-50 */
-  --c-surface: 255 255 255; /* white */
-  --c-elevated: 241 245 249; /* slate-100 */
-  --c-line: 226 232 240; /* slate-200 */
-  --c-ink: 15 23 42; /* slate-900 */
-  --c-dim: 71 85 105; /* slate-600 */
-  --c-mute: 148 163 184; /* slate-400 */
-  --c-hover: 241 245 249; /* slate-100 */
+  /* Tema claro: papel cálido + amarillo profundo legible */
+  --c-base: 250 249 245;
+  --c-surface: 255 255 255;
+  --c-elevated: 243 241 235;
+  --c-line: 224 221 212;
+  --c-ink: 20 20 20;
+  --c-dim: 78 76 70;
+  --c-mute: 138 135 127;
+  --c-hover: 239 237 230;
+
+  --c-accent-300: 234 179 8; /* yellow-500 */
+  --c-accent-400: 202 138 4; /* yellow-600 */
+  --c-accent-500: 202 138 4;
+  --c-accent-600: 161 98 7; /* yellow-700 */
+  --c-accent-700: 133 77 14;
+  --c-accent-ink: 255 255 255;
 }
 
 .dark {
-  /* Tema oscuro */
-  --c-base: 2 6 23; /* slate-950 */
-  --c-surface: 15 23 42; /* slate-900 */
-  --c-elevated: 30 41 59; /* slate-800 */
-  --c-line: 30 41 59; /* slate-800 */
-  --c-ink: 226 232 240; /* slate-200 */
-  --c-dim: 148 163 184; /* slate-400 */
-  --c-mute: 100 116 139; /* slate-500 */
-  --c-hover: 30 41 59; /* slate-800 */
+  /* Tema oscuro: negro carbón (8-9/10, no negro absoluto) + amarillo vivo */
+  --c-base: 18 18 18; /* #121212 */
+  --c-surface: 24 24 24; /* #181818 */
+  --c-elevated: 32 32 32; /* #202020 */
+  --c-line: 46 46 46; /* #2e2e2e */
+  --c-ink: 242 240 232;
+  --c-dim: 174 171 163;
+  --c-mute: 118 115 108;
+  --c-hover: 40 40 40;
+
+  --c-accent-300: 253 224 71; /* yellow-300 */
+  --c-accent-400: 250 204 21; /* yellow-400 */
+  --c-accent-500: 250 204 21;
+  --c-accent-600: 234 179 8; /* yellow-500 */
+  --c-accent-700: 202 138 4;
+  --c-accent-ink: 18 18 18;
 }
 
 html,

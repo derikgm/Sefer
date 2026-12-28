@@ -347,6 +347,7 @@ export default function App() {
                     <Editor
                       filePath={tab.path}
                       fileName={tab.name}
+                      vaultPath={activeVault.path}
                       autoSave={autoSave}
                       active={section === "notas" && tab.id === activeTabId}
                       tabId={tab.id}

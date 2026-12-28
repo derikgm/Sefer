@@ -74,9 +74,9 @@ export default function MonthCalendar({ year, monthIndex, selectedDay, todos, li
             const dayTodos = byDay.get(cell.key) ?? [];
             const selected = cell.key === selectedDay;
             return (
-              <button key={cell.key} type="button" onClick={() => onSelectDay(cell.key)} className={`min-h-[86px] sm:min-h-[104px] p-1.5 text-left border-b border-r border-line last:border-r-0 align-top transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500 ${cell.inMonth ? "bg-surface hover:bg-hover/60" : "bg-base/50 text-mute"} ${selected ? "ring-2 ring-inset ring-amber-500" : ""}`}>
+              <button key={cell.key} type="button" onClick={() => onSelectDay(cell.key)} className={`min-h-[86px] sm:min-h-[104px] p-1.5 text-left border-b border-r border-line last:border-r-0 align-top transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-500 ${cell.inMonth ? "bg-surface hover:bg-hover/60" : "bg-base/50 text-mute"} ${selected ? "ring-2 ring-inset ring-accent-500" : ""}`}>
                 <div className="flex items-center justify-between mb-1">
-                  <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs ${cell.isToday ? "bg-amber-500 text-white font-semibold" : cell.inMonth ? "text-ink" : "text-mute"}`}>{cell.date.getDate()}</span>
+                  <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs ${cell.isToday ? "bg-accent-500 text-accent-ink font-semibold" : cell.inMonth ? "text-ink" : "text-mute"}`}>{cell.date.getDate()}</span>
                   {dayTodos.length > 0 && <span className="text-[10px] text-mute hidden sm:inline">{dayTodos.length}</span>}
                 </div>
                 <div className="space-y-0.5">
@@ -97,7 +97,7 @@ export default function MonthCalendar({ year, monthIndex, selectedDay, todos, li
       <div className="rounded-xl border border-line bg-surface">
         <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-line">
           <h3 className="text-sm font-semibold text-ink capitalize truncate">{dayLabel(selectedDay)}</h3>
-          <button type="button" onClick={() => onAddOnDay(selectedDay)} className="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors shrink-0">{t("calendar.addTask")}</button>
+          <button type="button" onClick={() => onAddOnDay(selectedDay)} className="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-accent-500 text-accent-ink hover:bg-accent-600 transition-colors shrink-0">{t("calendar.addTask")}</button>
         </div>
         {agenda.length === 0 ? (
           <p className="px-4 py-6 text-center text-xs text-mute">{t("calendar.noTasksDay")}</p>

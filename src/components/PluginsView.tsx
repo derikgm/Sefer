@@ -78,8 +78,8 @@ function SettingsField({ pluginId, field, value, onChange }: FieldProps) {
           aria-checked={checked}
           aria-label={field.label}
           onClick={() => onChange(!checked)}
-          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
-            checked ? "bg-amber-600" : "bg-line"
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
+            checked ? "bg-accent-600" : "bg-line"
           }`}
         >
           <span
@@ -111,7 +111,7 @@ function SettingsField({ pluginId, field, value, onChange }: FieldProps) {
           id={id}
           value={current}
           onChange={(e) => onChange(e.target.value)}
-          className="shrink-0 rounded-lg border border-line bg-elevated px-2.5 py-1.5 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          className="shrink-0 rounded-lg border border-line bg-elevated px-2.5 py-1.5 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
         >
           {field.options.map((option) => (
             <option key={option.value} value={option.value}>
@@ -140,7 +140,7 @@ function SettingsField({ pluginId, field, value, onChange }: FieldProps) {
         value={current}
         placeholder={field.placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="mt-2 w-full rounded-lg border border-line bg-elevated px-3 py-1.5 text-sm text-ink placeholder:text-mute focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+        className="mt-2 w-full rounded-lg border border-line bg-elevated px-3 py-1.5 text-sm text-ink placeholder:text-mute focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
       />
     </div>
   );
@@ -171,7 +171,7 @@ function PluginCard({
   return (
     <section className="rounded-2xl border border-line bg-surface overflow-hidden">
       <div className="p-5 flex items-start gap-4">
-        <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+        <div className="w-10 h-10 rounded-xl bg-accent-500/15 text-accent-600 dark:text-accent-400 flex items-center justify-center shrink-0">
           <PuzzleIcon className="w-5 h-5" />
         </div>
         <div className="min-w-0 flex-1">
@@ -180,7 +180,7 @@ function PluginCard({
             <span className="px-2 py-0.5 text-[10px] rounded-full bg-elevated border border-line text-mute">
               v{plugin.version}
             </span>
-            <span className="px-2 py-0.5 text-[10px] rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400">
+            <span className="px-2 py-0.5 text-[10px] rounded-full bg-accent-500/10 border border-accent-500/30 text-accent-600 dark:text-accent-400">
               {t("plugins.active")}
             </span>
             <span className="px-2 py-0.5 text-[10px] rounded-full bg-elevated border border-line text-mute">
@@ -204,7 +204,7 @@ function PluginCard({
                 key={tab.id}
                 type="button"
                 onClick={() => onOpenTab(tab.id)}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25 border border-amber-500/30 transition-colors"
+                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-accent-500/15 text-accent-600 dark:text-accent-400 hover:bg-accent-500/25 border border-accent-500/30 transition-colors"
               >
                 {t("plugins.openTab", { name: tab.label })}
               </button>
@@ -365,7 +365,7 @@ function InstallSection() {
             type="button"
             disabled={busy}
             onClick={() => void handleInstall()}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50 transition-colors"
+            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-accent-600 text-accent-ink hover:bg-accent-700 disabled:opacity-50 transition-colors"
           >
             {t("plugins.installButton")}
           </button>
@@ -485,7 +485,7 @@ export default function PluginsView({ onOpenTab }: PluginsViewProps) {
       <div className="max-w-4xl mx-auto px-6 py-8">
         <header className="mb-6">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-accent-500/15 text-accent-600 dark:text-accent-400 flex items-center justify-center">
               <PuzzleIcon className="w-5 h-5" />
             </div>
             <div>

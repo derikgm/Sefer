@@ -143,24 +143,24 @@ export default function TodoEditorModal({
         <div className="p-5 space-y-4">
           <div>
             <label className="block text-[11px] font-semibold text-mute uppercase tracking-wider mb-1.5">{t("todoEditor.title")}</label>
-            <input autoFocus type="text" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void handleSave(); }} placeholder={t("todoEditor.titlePlaceholder")} className="w-full px-3 py-2.5 rounded-lg border border-line bg-base text-sm text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-amber-500/60" />
+            <input autoFocus type="text" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void handleSave(); }} placeholder={t("todoEditor.titlePlaceholder")} className="w-full px-3 py-2.5 rounded-lg border border-line bg-base text-sm text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-accent-500/60" />
           </div>
 
           <div>
             <label className="block text-[11px] font-semibold text-mute uppercase tracking-wider mb-1.5">{t("todoEditor.notes")}</label>
-            <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder={t("todoEditor.notesPlaceholder")} className="w-full px-3 py-2 rounded-lg border border-line bg-base text-sm text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-amber-500/60 resize-y" />
+            <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder={t("todoEditor.notesPlaceholder")} className="w-full px-3 py-2 rounded-lg border border-line bg-base text-sm text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-accent-500/60 resize-y" />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-semibold text-mute uppercase tracking-wider mb-1.5">{t("todoEditor.list")}</label>
-              <select value={listId} onChange={(e) => setListId(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-line bg-base text-sm text-ink focus:outline-none focus:ring-2 focus:ring-amber-500/60">
+              <select value={listId} onChange={(e) => setListId(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-line bg-base text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent-500/60">
                 {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-mute uppercase tracking-wider mb-1.5">{t("todoEditor.priority")}</label>
-              <select value={priority} onChange={(e) => setPriority(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-line bg-base text-sm text-ink focus:outline-none focus:ring-2 focus:ring-amber-500/60">
+              <select value={priority} onChange={(e) => setPriority(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-line bg-base text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent-500/60">
                 {[0, 1, 2, 3].map((p) => <option key={p} value={p}>{priorityLabels[p]}</option>)}
               </select>
             </div>
@@ -169,7 +169,7 @@ export default function TodoEditorModal({
           <div>
             <label className="block text-[11px] font-semibold text-mute uppercase tracking-wider mb-1.5">{t("todoEditor.due")}</label>
             <div className="flex flex-wrap items-center gap-2">
-              <input type="datetime-local" value={dueInput} onChange={(e) => setDueInput(e.target.value)} className="flex-1 min-w-[13rem] px-3 py-2 rounded-lg border border-line bg-base text-sm text-ink focus:outline-none focus:ring-2 focus:ring-amber-500/60" />
+              <input type="datetime-local" value={dueInput} onChange={(e) => setDueInput(e.target.value)} className="flex-1 min-w-[13rem] px-3 py-2 rounded-lg border border-line bg-base text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent-500/60" />
               <div className="flex gap-1">
                 <button type="button" onClick={() => setQuickDue("today")} className="px-2 py-1.5 text-xs rounded-md border border-line text-dim hover:text-ink hover:bg-hover transition-colors">{t("todoEditor.dueToday")}</button>
                 <button type="button" onClick={() => setQuickDue("tomorrow")} className="px-2 py-1.5 text-xs rounded-md border border-line text-dim hover:text-ink hover:bg-hover transition-colors">{t("todoEditor.dueTomorrow")}</button>
@@ -182,7 +182,7 @@ export default function TodoEditorModal({
           <div>
             <label className="block text-[11px] font-semibold text-mute uppercase tracking-wider mb-1.5">{t("todoEditor.reminder")}</label>
             <div className="flex flex-wrap items-center gap-2">
-              <input type="datetime-local" value={remindInput} onChange={(e) => setRemindInput(e.target.value)} className="flex-1 min-w-[13rem] px-3 py-2 rounded-lg border border-line bg-base text-sm text-ink focus:outline-none focus:ring-2 focus:ring-amber-500/60" />
+              <input type="datetime-local" value={remindInput} onChange={(e) => setRemindInput(e.target.value)} className="flex-1 min-w-[13rem] px-3 py-2 rounded-lg border border-line bg-base text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent-500/60" />
               <button type="button" onClick={() => { if (!dueInput) { setQuickDue("today"); return; } const due = localInputToEpoch(dueInput); if (due != null) setRemindInput(epochToLocalInput(due - 15 * 60)); }} className="px-2 py-1.5 text-xs rounded-md border border-line text-dim hover:text-ink hover:bg-hover transition-colors" title={t("todoEditor.remindBeforeTitle")}>{t("todoEditor.remindBefore")}</button>
               {remindInput && <button type="button" onClick={() => setRemindInput("")} className="px-2 py-1.5 text-xs rounded-md border border-line text-mute hover:text-red-500 hover:border-red-500/40 transition-colors" title={t("todoEditor.clearReminder")}>✕</button>}
             </div>
@@ -192,7 +192,7 @@ export default function TodoEditorModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-semibold text-mute uppercase tracking-wider mb-1.5">{t("todoEditor.recurrence")}</label>
-              <select value={recurrence} onChange={(e) => setRecurrence(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-line bg-base text-sm text-ink focus:outline-none focus:ring-2 focus:ring-amber-500/60">
+              <select value={recurrence} onChange={(e) => setRecurrence(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-line bg-base text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent-500/60">
                 {recurrenceOptions.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
                 {recurrence && !recurrenceOptions.some((o) => o.value === recurrence) && <option value={recurrence}>{t("todoEditor.customRecurrence", { value: recurrenceLabel(recurrence) === t("recurrence.custom") ? recurrence : recurrence })}</option>}
               </select>
@@ -229,7 +229,7 @@ export default function TodoEditorModal({
 
         <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-line">
           <button type="button" onClick={onClose} className="px-3.5 py-2 rounded-lg text-sm text-dim hover:text-ink hover:bg-hover transition-colors">{t("common.cancel")}</button>
-          <button type="button" onClick={() => void handleSave()} disabled={saving} className="px-4 py-2 rounded-lg text-sm font-medium bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
+          <button type="button" onClick={() => void handleSave()} disabled={saving} className="px-4 py-2 rounded-lg text-sm font-medium bg-accent-500 text-accent-ink hover:bg-accent-600 disabled:opacity-60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400">
             {saving ? t("todoEditor.saving") : todo ? t("todoEditor.saveChanges") : t("todoEditor.createTask")}
           </button>
         </div>

@@ -149,7 +149,7 @@ export default function CommandPalette({
                     onClick={() => void runCommand(command)}
                     className={`w-full flex items-center justify-between gap-3 text-left px-3 py-2 rounded-lg transition-colors ${
                       i === index
-                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                        ? "bg-accent-500/15 text-accent-700 dark:text-accent-300"
                         : "text-ink hover:bg-hover"
                     }`}
                   >

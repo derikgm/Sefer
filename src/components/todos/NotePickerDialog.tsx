@@ -69,7 +69,7 @@ export default function NotePickerDialog({ notes, selectedPath, onSelect, onClos
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("todoEditor.pickNoteSearch")}
-            className="w-full px-3 py-2 rounded-lg border border-line bg-base text-sm text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-amber-500/60"
+            className="w-full px-3 py-2 rounded-lg border border-line bg-base text-sm text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-accent-500/60"
           />
         </div>
 
@@ -85,7 +85,7 @@ export default function NotePickerDialog({ notes, selectedPath, onSelect, onClos
                     key={note.path}
                     type="button"
                     onClick={() => onSelect(note.path)}
-                    className={`w-full text-left px-3 py-2 rounded-lg border transition-colors ${active ? "bg-amber-500/10 border-amber-500/30 text-ink" : "border-transparent hover:bg-hover text-ink"}`}
+                    className={`w-full text-left px-3 py-2 rounded-lg border transition-colors ${active ? "bg-accent-500/10 border-accent-500/30 text-ink" : "border-transparent hover:bg-hover text-ink"}`}
                   >
                     <div className="text-sm font-medium truncate">{note.name}</div>
                     <div className="text-[11px] text-mute truncate mt-0.5">{note.path}</div>

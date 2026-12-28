@@ -27,11 +27,25 @@
 - **Documentación publicable para autores de plugins**: `docs/PLUGINS.md` y sitio
   estático en `docs/site/`.
 
+### Cambiado
+- **Editor sin cabecera y con propiedades tipo Obsidian**: se retiró la barra
+  superior de título/Guardar/Cerrar; ahora hay una barra fina de iconos y una
+  banda de etiquetas (chips con borde y `×`, alta con autocompletado desde el
+  vault) que reescribe solo `tags` en el frontmatter YAML (ADR-0014).
+- **Paleta negro carbón + amarillo**: tema oscuro `#121212`–`#2e2e2e` con
+  amarillo vivo y tema claro en papel cálido con amarillo profundo; las clases
+  `amber-*` se sustituyeron por el token semántico `accent-*`, también en el
+  plugin Almacén y en el sitio de documentación (ADR-0014).
+- **Indicador de cambios pendientes** más visible (círculo amarillo con halo)
+  junto al nombre de la pestaña cuando el autoguardado está desactivado.
+
 ### Corregido
 - Error `Can't find variable: process` al cargar el bundle de Almacén y ausencia
   del icono en el IconRail: doble capa con `define: { "process.env.NODE_ENV": ... }`
   en la compilación del plugin y un shim de `process` inyectado por el runtime del
   host (`src/plugins/runtime.ts`).
+- El CSS del plugin Almacén incluía clases `amber-*` obsoletas: la configuración
+  de Tailwind ahora solo lee las fuentes (`*.{ts,tsx}`) y no el `dist/` anterior.
 
 ### Pendiente
 - Guardado al cerrar la ventana del sistema, indicador de error de guardado con

@@ -287,7 +287,7 @@ export default function Sidebar({
     <aside className="w-64 bg-surface border-r border-line flex flex-col h-full min-h-0 shrink-0">
       {/* Nombre de la aplicación */}
       <div className="h-14 px-4 flex items-center border-b border-line shrink-0">
-        <span className="text-lg font-bold text-amber-600 dark:text-amber-400 tracking-tight">
+        <span className="text-lg font-bold text-accent-600 dark:text-accent-400 tracking-tight">
           Sefer
         </span>
       </div>
@@ -306,7 +306,7 @@ export default function Sidebar({
                     <button
                       type="button"
                       onClick={() => setTagsExpanded((v) => !v)}
-                      className="text-[10px] font-medium text-amber-600 dark:text-amber-400 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded"
+                      className="text-[10px] font-medium text-accent-600 dark:text-accent-400 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 rounded"
                       aria-expanded={tagsExpanded}
                       title={
                         tagsExpanded
@@ -327,7 +327,7 @@ export default function Sidebar({
                       onClick={() => onSelectTag(null)}
                       className={`w-full text-left text-xs px-2 py-1.5 rounded truncate transition-colors ${
                         selectedTag === null
-                          ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 font-medium"
+                          ? "bg-accent-500/15 text-accent-600 dark:text-accent-400 font-medium"
                           : "text-dim hover:text-ink hover:bg-hover"
                       }`}
                     >
@@ -343,7 +343,7 @@ export default function Sidebar({
                         }
                         className={`w-full text-left text-xs px-2 py-1.5 rounded truncate transition-colors ${
                           selectedTag === tag
-                            ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 font-medium"
+                            ? "bg-accent-500/15 text-accent-600 dark:text-accent-400 font-medium"
                             : "text-dim hover:text-ink hover:bg-hover"
                         }`}
                         title={`#${tag}`}
@@ -406,7 +406,7 @@ export default function Sidebar({
                       }}
                       className={`w-full text-left px-3 py-2 transition-colors ${
                         activeVault?.id === v.id
-                          ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                          ? "bg-accent-500/10 text-accent-600 dark:text-accent-400"
                           : "text-ink hover:bg-hover"
                       }`}
                     >
@@ -426,7 +426,7 @@ export default function Sidebar({
                   <button
                     onClick={() => void handlePickVault()}
                     disabled={picking}
-                    className="w-full text-left px-3 py-2 text-sm text-amber-600 dark:text-amber-400 hover:bg-hover rounded flex items-center gap-2 transition-colors disabled:opacity-50"
+                    className="w-full text-left px-3 py-2 text-sm text-accent-600 dark:text-accent-400 hover:bg-hover rounded flex items-center gap-2 transition-colors disabled:opacity-50"
                   >
                     <span>+</span>
                     <span>
@@ -520,7 +520,7 @@ export default function Sidebar({
                   }
                 }}
                 placeholder={t("sidebar.listName")}
-                className="w-full px-2 py-1.5 rounded-md border border-line bg-base text-xs text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-amber-500/60"
+                className="w-full px-2 py-1.5 rounded-md border border-line bg-base text-xs text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-accent-500/60"
               />
               <div className="flex items-center gap-1.5">
                 <input
@@ -533,7 +533,7 @@ export default function Sidebar({
                 <button
                   type="submit"
                   disabled={!newListName.trim() || listBusy}
-                  className="flex-1 px-2 py-1 rounded-md bg-amber-500 text-white text-xs font-medium hover:bg-amber-600 disabled:opacity-50 transition-colors"
+                  className="flex-1 px-2 py-1 rounded-md bg-accent-500 text-accent-ink text-xs font-medium hover:bg-accent-600 disabled:opacity-50 transition-colors"
                 >
                   {listBusy ? t("sidebar.creating") : t("common.create")}
                 </button>
@@ -558,7 +558,7 @@ export default function Sidebar({
                 onClick={() => handleSelectTodoList(null)}
                 className={`w-full flex items-center gap-2 text-left text-xs px-2 py-1.5 rounded transition-colors ${
                   todoSelected === null
-                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 font-medium"
+                    ? "bg-accent-500/15 text-accent-600 dark:text-accent-400 font-medium"
                     : "text-dim hover:text-ink hover:bg-hover"
                 }`}
               >
@@ -588,7 +588,7 @@ export default function Sidebar({
                     title={list.name}
                     className={`flex-1 min-w-0 flex items-center gap-2 text-left text-xs px-2 py-1.5 rounded transition-colors ${
                       active
-                        ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 font-medium"
+                        ? "bg-accent-500/15 text-accent-600 dark:text-accent-400 font-medium"
                         : "text-dim hover:text-ink hover:bg-hover"
                     }`}
                   >

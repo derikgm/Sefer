@@ -72,9 +72,9 @@ function GearIcon() {
 }
 
 const railButtonBase =
-  "w-10 h-10 rounded-xl flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500";
+  "w-10 h-10 rounded-xl flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500";
 function railButtonClass(active: boolean): string {
-  return `${railButtonBase} ${active ? "bg-amber-500/15 text-amber-600 dark:text-amber-400" : "text-dim hover:text-ink hover:bg-hover"}`;
+  return `${railButtonBase} ${active ? "bg-accent-500/15 text-accent-600 dark:text-accent-400" : "text-dim hover:text-ink hover:bg-hover"}`;
 }
 
 export default function IconRail({ section, onSectionChange, theme, onCycleTheme, autoSave, onToggleAutoSave }: IconRailProps) {
@@ -108,7 +108,7 @@ export default function IconRail({ section, onSectionChange, theme, onCycleTheme
   return (
     <nav className="w-14 shrink-0 bg-surface border-r border-line flex flex-col items-center justify-between py-3" aria-label={t("nav.main")}>
       <div className="flex flex-col items-center gap-1.5">
-        <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center" title={t("nav.appName")} aria-label={t("nav.appName")}>
+        <div className="w-10 h-10 rounded-xl bg-accent-500/15 text-accent-600 dark:text-accent-400 flex items-center justify-center" title={t("nav.appName")} aria-label={t("nav.appName")}>
           <AppMarkIcon />
         </div>
         <div className="w-6 h-px bg-line my-1" />
@@ -141,7 +141,7 @@ export default function IconRail({ section, onSectionChange, theme, onCycleTheme
                 <p className="text-sm font-medium text-ink">{t("options.autosave")}</p>
                 <p className="text-xs text-dim mt-1 leading-relaxed">{t("options.autosaveHelp")}</p>
               </div>
-              <button role="switch" aria-checked={autoSave} aria-label={t("options.autosaveAria")} onClick={onToggleAutoSave} className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${autoSave ? "bg-amber-600" : "bg-line"}`}>
+              <button role="switch" aria-checked={autoSave} aria-label={t("options.autosaveAria")} onClick={onToggleAutoSave} className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${autoSave ? "bg-accent-600" : "bg-line"}`}>
                 <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${autoSave ? "translate-x-4" : "translate-x-0.5"}`} />
               </button>
             </div>
@@ -151,7 +151,7 @@ export default function IconRail({ section, onSectionChange, theme, onCycleTheme
               <p className="text-xs text-dim leading-relaxed mb-2">{t("options.languageHelp")}</p>
               <div className="grid grid-cols-2 gap-2">
                 {languageOptions.map((opt) => (
-                  <button key={opt.id} type="button" onClick={() => setLang(opt.id)} className={`px-3 py-2 rounded-lg text-xs font-medium border transition-colors ${lang === opt.id ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30" : "border-line text-dim hover:text-ink hover:bg-hover"}`}>
+                  <button key={opt.id} type="button" onClick={() => setLang(opt.id)} className={`px-3 py-2 rounded-lg text-xs font-medium border transition-colors ${lang === opt.id ? "bg-accent-500/15 text-accent-600 dark:text-accent-400 border-accent-500/30" : "border-line text-dim hover:text-ink hover:bg-hover"}`}>
                     {opt.label}
                   </button>
                 ))}
@@ -163,7 +163,7 @@ export default function IconRail({ section, onSectionChange, theme, onCycleTheme
               <p className="text-xs text-dim leading-relaxed mb-2">
                 {plugins.length === 0 ? t("options.noPlugins") : t(plugins.length === 1 ? "options.pluginsLoaded" : "options.pluginsLoadedPlural", { count: plugins.length })}
               </p>
-              <button type="button" onClick={() => { setSettingsOpen(false); onSectionChange("plugins"); }} className="w-full px-3 py-2 rounded-lg text-xs font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25 border border-amber-500/30 transition-colors">
+              <button type="button" onClick={() => { setSettingsOpen(false); onSectionChange("plugins"); }} className="w-full px-3 py-2 rounded-lg text-xs font-medium bg-accent-500/15 text-accent-600 dark:text-accent-400 hover:bg-accent-500/25 border border-accent-500/30 transition-colors">
                 {t("options.viewPlugins")}
               </button>
             </div>

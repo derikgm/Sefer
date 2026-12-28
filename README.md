@@ -91,6 +91,17 @@ y la versión publicable en [docs/site/index.html](docs/site/index.html).
   con estado y guardado independientes, barra de pestañas, atajos
   `Ctrl/Cmd+N/S/W/Tab`, confirmación al cerrar cambios pendientes y aviso de
   conflicto si el archivo cambia fuera de la app.
+- **Editor sin barra superior**: la barra de pestañas ya lleva el título y el
+  cierre, así que el editor muestra solo una barra fina de iconos (Guardar,
+  Renombrar, Añadir etiqueta, Cerrar) y una banda de propiedades con las
+  etiquetas como chips `#tag` con `×` y sugerencias del vault. Las etiquetas se
+  sincronizan con el frontmatter YAML sin perder el resto de claves. El círculo
+  amarillo junto al nombre de la pestaña indica cambios sin guardar cuando el
+  autoguardado está desactivado.
+- **Paleta negro carbón + amarillo**: tema oscuro con negros `#121212` /
+  `#181818` / `#202020` / `#2e2e2e` (8-9/10, sin negro absoluto) y acento
+  amarillo vivo, tema claro en papel cálido con amarillo profundo legible y
+  token semántico `accent` compartido entre la app y los plugins.
 - Riel de iconos con doble sidebar solo en Notas/Todos (los plugins y la
   sección Plugins ocupan todo el ancho), tema claro/oscuro/sistema, popover de
   Opciones con guardado automático, selector de idioma (español por defecto /
