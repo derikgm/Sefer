@@ -37,6 +37,8 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(() => getStoredTheme());
   const [autoSave, setAutoSave] = useState<boolean>(() => getAutoSavePreference());
   const handlesRef = useRef<Map<string, EditorHandle>>(new Map());
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
   const tabSeq = useRef(0);
 
   const activePluginTab = pluginTabs.find((tab) => pluginSectionId(tab.id) === section) ?? null;
@@ -92,14 +94,23 @@ export default function App() {
     });
   }, []);
 
+  const notifyNotesChanged = useCallback((renamed: boolean) => {
+    window.dispatchEvent(new CustomEvent("sefer:notes-changed", { detail: { renamed } }));
+  }, []);
+
   const handleSaveComplete = useCallback((id: string, newPath: string, newName: string) => {
+    const previous = tabsRef.current.find((tab) => tab.id === id);
+    const renamed = !!previous && previous.path !== newPath;
     setTabs((prev) =>
       prev.map((tab) =>
         tab.id === id ? { ...tab, path: newPath, name: newName, dirty: false } : tab,
       ),
     );
-    bumpRefresh();
-  }, []);
+    // La cuadrícula no está montada mientras se edita; si hay una nota
+    // renombrada o etiquetas nuevas, la barra lateral se actualiza sin
+    // remontar nada ni reescanear el vault de forma bloqueante.
+    notifyNotesChanged(renamed);
+  }, [notifyNotesChanged]);
 
   const removeTabs = useCallback((ids: string[]) => {
     const closing = new Set(ids);
@@ -190,6 +201,7 @@ export default function App() {
     const path = joinPath(activeVault.path, name);
     try {
       await invoke("create_note", { path });
+      notifyNotesChanged(true);
       bumpRefresh();
       openNote(path, name);
     } catch (err) {
@@ -204,6 +216,7 @@ export default function App() {
     try {
       await invoke("delete_note", { path: filePath });
       removeTabs(tabs.filter((tab) => tab.path === filePath).map((tab) => tab.id));
+      notifyNotesChanged(true);
       bumpRefresh();
     } catch (err) {
       console.error("Error borrando nota:", err);
@@ -327,8 +340,8 @@ export default function App() {
 
       <main className="flex-1 flex flex-col overflow-hidden min-w-0">
         {/* El workspace de notas permanece montado al cambiar de sección para no perder cambios pendientes. */}
-        <div className={section === "notas" ? "h-full" : "hidden"}>
-          <div className="flex flex-col h-full">
+        <div className={section === "notas" ? "flex flex-col flex-1 min-h-0 overflow-hidden" : "hidden"}>
+          <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
             {activeVault && tabs.length > 0 && (
               <NoteTabBar
                 tabs={tabs}
@@ -341,7 +354,7 @@ export default function App() {
             )}
 
             {activeVault && tabs.length > 0 && (
-              <div className="flex-1 overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-hidden">
                 {tabs.map((tab) => (
                   <div key={tab.id} className={tab.id === activeTabId ? "h-full" : "hidden"}>
                     <Editor
@@ -362,7 +375,7 @@ export default function App() {
             )}
 
             {activeVault && activeTabId === null && (
-              <div className={tabs.length > 0 ? "flex-1 overflow-y-auto p-6" : "h-full p-6 overflow-y-auto"}>
+              <div className="flex-1 min-h-0 min-w-0 overflow-hidden p-6 flex flex-col">
                 <NoteGrid key={`${activeVault.id}-${refreshKey}`} vault={activeVault} selectedTag={selectedTag} onOpenNote={handleOpenNoteFromGrid} onDeleteNote={(p) => void handleDeleteNote(p)} onCreateNote={() => void handleCreateNote()} />
               </div>
             )}

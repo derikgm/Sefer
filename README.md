@@ -98,10 +98,15 @@ y la versión publicable en [docs/site/index.html](docs/site/index.html).
   sincronizan con el frontmatter YAML sin perder el resto de claves. El círculo
   amarillo junto al nombre de la pestaña indica cambios sin guardar cuando el
   autoguardado está desactivado.
-- **Paleta negro carbón + amarillo**: tema oscuro con negros `#121212` /
-  `#181818` / `#202020` / `#2e2e2e` (8-9/10, sin negro absoluto) y acento
-  amarillo vivo, tema claro en papel cálido con amarillo profundo legible y
-  token semántico `accent` compartido entre la app y los plugins.
+- **Paleta negro carbón + dorado y blanco + dorado**: tema oscuro con negros
+  `#121212` / `#181818` / `#202020` / `#2e2e2e` (8-9/10, sin negro absoluto) y
+  acento dorado vivo, tema claro en blanco con dorado legible y token semántico
+  `accent` compartido entre la app y los plugins (sin azules residuales).
+- **Markdown en notas normales**: vista previa renderizada para `.md` con
+  `Ctrl/Cmd+E`, menú contextual de formato (clic derecho) con encabezados,
+  listas, negrita, cursiva, código, citas, enlaces y más, y deshacer/rehacer
+  (`Ctrl/Cmd+Z`, `Ctrl+Shift+Z`) con historial propio. El guardado usa
+  comandos Rust asíncronos e índice incremental para evitar bloqueos.
 - Riel de iconos con doble sidebar solo en Notas/Todos (los plugins y la
   sección Plugins ocupan todo el ancho), tema claro/oscuro/sistema, popover de
   Opciones con guardado automático, selector de idioma (español por defecto /

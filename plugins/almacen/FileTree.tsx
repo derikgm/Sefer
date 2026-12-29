@@ -105,7 +105,7 @@ export function CanvasIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="h-4 w-4 shrink-0 text-sky-500/80"
+      className="h-4 w-4 shrink-0 text-accent-500/80"
       fill="none"
       stroke="currentColor"
       strokeWidth={1.8}

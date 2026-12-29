@@ -159,7 +159,7 @@ fn resolve_for_write(
     Ok(target)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn vault_fs_read_markdown(
     state: State<'_, AppState>,
     app: AppHandle,
@@ -173,7 +173,7 @@ pub fn vault_fs_read_markdown(
     fs::read_to_string(&path).map_err(|e| format!("No se pudo leer {relative_path}: {e}"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn vault_fs_save_markdown(
     state: State<'_, AppState>,
     app: AppHandle,
@@ -191,10 +191,14 @@ pub fn vault_fs_save_markdown(
                 .map_err(|e| format!("No se pudo crear la carpeta de {relative_path}: {e}"))?;
         }
     }
-    fs::write(&path, content).map_err(|e| format!("No se pudo guardar {relative_path}: {e}"))
+    let path_str = path.to_string_lossy().to_string();
+    crate::mark_internal_write(&state.recent_writes, &path_str);
+    fs::write(&path, &content).map_err(|e| format!("No se pudo guardar {relative_path}: {e}"))?;
+    let _ = crate::reindex_note(&state, &path_str, &content);
+    Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn vault_fs_read_canvas(
     state: State<'_, AppState>,
     app: AppHandle,
@@ -211,7 +215,7 @@ pub fn vault_fs_read_canvas(
         .map_err(|e| format!("El archivo {relative_path} no es un Canvas JSON válido: {e}"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn vault_fs_save_canvas(
     state: State<'_, AppState>,
     app: AppHandle,
@@ -239,10 +243,11 @@ pub fn vault_fs_save_canvas(
     }
     let pretty = serde_json::to_string_pretty(&canvas)
         .map_err(|e| format!("No se pudo serializar el Canvas: {e}"))?;
+    crate::mark_internal_write(&state.recent_writes, &path.to_string_lossy());
     fs::write(&path, pretty).map_err(|e| format!("No se pudo guardar {relative_path}: {e}"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn vault_fs_create_folder(
     state: State<'_, AppState>,
     app: AppHandle,
@@ -258,11 +263,12 @@ pub fn vault_fs_create_folder(
     if fs::symlink_metadata(&target).is_ok() {
         return Err(format!("Ya existe «{relative_path}» en el Vault."));
     }
+    crate::mark_internal_write(&state.recent_writes, &target.to_string_lossy());
     fs::create_dir_all(&target)
         .map_err(|e| format!("No se pudo crear la carpeta {relative_path}: {e}"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn vault_fs_rename_entry(
     state: State<'_, AppState>,
     app: AppHandle,
@@ -286,11 +292,21 @@ pub fn vault_fs_rename_entry(
     if fs::symlink_metadata(&dest).is_ok() {
         return Err(format!("Ya existe «{to_relative}» en el Vault."));
     }
+    crate::mark_internal_write(&state.recent_writes, &source.to_string_lossy());
+    crate::mark_internal_write(&state.recent_writes, &dest.to_string_lossy());
     fs::rename(&source, &dest)
-        .map_err(|e| format!("No se pudo mover «{from_relative}» a «{to_relative}»: {e}"))
+        .map_err(|e| format!("No se pudo mover «{from_relative}» a «{to_relative}»: {e}"))?;
+    let source_str = source.to_string_lossy().to_string();
+    let dest_str = dest.to_string_lossy().to_string();
+    if source.is_dir() {
+        crate::remove_from_index(&state, &source_str);
+    } else {
+        crate::rename_in_index(&state, &source_str, &dest_str);
+    }
+    Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn vault_fs_delete_entry(
     state: State<'_, AppState>,
     app: AppHandle,
@@ -308,7 +324,10 @@ pub fn vault_fs_delete_entry(
     } else {
         fs::remove_file(&target)
     };
-    result.map_err(|e| format!("No se pudo eliminar {relative_path}: {e}"))
+    crate::mark_internal_write(&state.recent_writes, &target.to_string_lossy());
+    result.map_err(|e| format!("No se pudo eliminar {relative_path}: {e}"))?;
+    crate::remove_from_index(&state, &target.to_string_lossy());
+    Ok(())
 }
 
 fn collect_entries(dir: &Path, rel_prefix: &str, entries: &mut Vec<VaultFsEntry>) {
@@ -359,7 +378,7 @@ fn collect_entries(dir: &Path, rel_prefix: &str, entries: &mut Vec<VaultFsEntry>
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn vault_fs_list(
     state: State<'_, AppState>,
     app: AppHandle,

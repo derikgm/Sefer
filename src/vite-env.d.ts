@@ -11,3 +11,13 @@ declare module "virtual:sefer-plugins" {
   const loaders: SeferPluginLoader[];
   export default loaders;
 }
+
+declare module "markdown-it-task-lists" {
+  import type MarkdownIt from "markdown-it";
+  const plugin: MarkdownIt.PluginWithOptions<{
+    enabled?: boolean;
+    label?: boolean;
+    labelAfter?: boolean;
+  }>;
+  export default plugin;
+}

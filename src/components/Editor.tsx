@@ -1,8 +1,104 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useI18n } from "../i18n";
 import { composeNote, normalizeTags, parseNote, sanitizeTag, type ParsedNote } from "../frontmatter";
+import { renderMarkdown } from "../markdown";
+
+type TextTransform = (
+  value: string,
+  start: number,
+  end: number,
+) => { value: string; start: number; end: number };
+
+const BLOCK_PREFIX = /^(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+\.\s+)/;
+
+function wrapSelection(before: string, after: string, placeholder: string): TextTransform {
+  return (value, start, end) => {
+    const selected = value.slice(start, end);
+    const inner = selected || placeholder;
+    const next = value.slice(0, start) + before + inner + after + value.slice(end);
+    const selStart = start + before.length;
+    return { value: next, start: selStart, end: selStart + inner.length };
+  };
+}
+
+function transformCodeBlock(): TextTransform {
+  return (value, start, end) => {
+    const selected = value.slice(start, end);
+    const inner = selected || "";
+    const next = `${value.slice(0, start)}\`\`\`\n${inner}\n\`\`\`${value.slice(end)}`;
+    if (selected) {
+      const selStart = start + 4;
+      return { value: next, start: selStart, end: selStart + inner.length };
+    }
+    const caret = start + 4;
+    return { value: next, start: caret, end: caret };
+  };
+}
+
+function transformLink(placeholder: string): TextTransform {
+  return (value, start, end) => {
+    const selected = value.slice(start, end);
+    const label = selected || placeholder;
+    const url = "https://";
+    const next = `${value.slice(0, start)}[${label}](${url})${value.slice(end)}`;
+    const urlStart = start + label.length + 3;
+    return { value: next, start: urlStart, end: urlStart + url.length };
+  };
+}
+
+function transformDivider(): TextTransform {
+  return (value, start, end) => {
+    const before = value.slice(0, start);
+    const insert = before.length === 0 || before.endsWith("\n") ? "---\n\n" : "\n\n---\n\n";
+    const next = before + insert + value.slice(end);
+    const caret = start + insert.length;
+    return { value: next, start: caret, end: caret };
+  };
+}
+
+type LineKind = "heading" | "quote" | "bullet" | "numbered" | "task";
+
+function transformLines(kind: LineKind, level = 1): TextTransform {
+  const test: RegExp = {
+    heading: /^#{1,6}\s+/,
+    quote: /^>\s?/,
+    bullet: /^[-*+]\s+(?!\[[ xX]\]\s+)/,
+    numbered: /^\d+\.\s+/,
+    task: /^[-*+]\s+\[[ xX]\]\s+/,
+  }[kind];
+  const prefixFor = (index: number) =>
+    kind === "heading"
+      ? `${"#".repeat(level)} `
+      : kind === "quote"
+        ? "> "
+        : kind === "bullet"
+          ? "- "
+          : kind === "task"
+            ? "- [ ] "
+            : `${index + 1}. `;
+  return (value, start, end) => {
+    const lineStart = start === 0 ? 0 : value.lastIndexOf("\n", start - 1) + 1;
+    let lineEnd = value.indexOf("\n", end);
+    if (lineEnd === -1) lineEnd = value.length;
+    const block = value.slice(lineStart, lineEnd);
+    const lines = block.split("\n");
+    const allMatch = lines.every((line) => test.test(line));
+    const nextLines = lines.map((line, index) => {
+      if (lines.length > 1 && line.trim().length === 0) return line;
+      if (allMatch) return line.replace(test, "");
+      return prefixFor(index) + line.replace(BLOCK_PREFIX, "");
+    });
+    const nextBlock = nextLines.join("\n");
+    const next = value.slice(0, lineStart) + nextBlock + value.slice(lineEnd);
+    if (start === end) {
+      const caret = lineStart + nextBlock.length;
+      return { value: next, start: caret, end: caret };
+    }
+    return { value: next, start: lineStart, end: lineStart + nextBlock.length };
+  };
+}
 
 export interface EditorHandle {
   /** Guarda la nota y devuelve si el guardado terminó correctamente. */
@@ -44,7 +140,7 @@ function IconButton({
   children,
 }: {
   title: string;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   disabled?: boolean;
   active?: boolean;
   children: ReactNode;
@@ -102,6 +198,10 @@ export default function Editor({
   const [renameDraft, setRenameDraft] = useState(fileName);
   const [addingTag, setAddingTag] = useState(false);
   const [tagInput, setTagInput] = useState("");
+  const [preview, setPreview] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
 
   const diskRef = useRef("");
   const currentPathRef = useRef(filePath);
@@ -111,9 +211,127 @@ export default function Editor({
   const loadRef = useRef<() => Promise<void>>(async () => {});
   const renameInputRef = useRef<HTMLInputElement>(null);
   const tagInputRef = useRef<HTMLInputElement>(null);
+  const bodyTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const savedTitleRef = useRef(fileName);
+  const bodyRef = useRef("");
+  const titleRef = useRef(fileName);
+  const tagsRef = useRef<string[]>([]);
+  const parsedRef = useRef<ParsedNote>({ sep: "\n", frontmatter: [], tags: [], body: "" });
+  const historyRef = useRef<{
+    past: { body: string; title: string; tags: string[] }[];
+    future: { body: string; title: string; tags: string[] }[];
+    lastAt: number;
+    lastKind: string;
+  }>({ past: [], future: [], lastAt: 0, lastKind: "" });
   currentPathRef.current = currentPath;
+  bodyRef.current = body;
+  titleRef.current = title;
+  tagsRef.current = tags;
+  parsedRef.current = parsed;
 
   const isMarkdown = /\.md$/i.test(currentPath);
+
+  const syncHistoryFlags = () => {
+    const h = historyRef.current;
+    setCanUndo(h.past.length > 0);
+    setCanRedo(h.future.length > 0);
+  };
+
+  const resetHistory = () => {
+    const h = historyRef.current;
+    h.past = [];
+    h.future = [];
+    h.lastKind = "";
+    h.lastAt = 0;
+    setCanUndo(false);
+    setCanRedo(false);
+  };
+
+  const currentSnapshot = () => ({
+    body: bodyRef.current,
+    title: titleRef.current,
+    tags: tagsRef.current,
+  });
+
+  const pushHistory = (kind: string) => {
+    const h = historyRef.current;
+    const now = performance.now();
+    // Las pulsaciones seguidas del mismo tipo se agrupan en un solo paso.
+    if (h.lastKind === kind && now - h.lastAt < 700) {
+      h.lastAt = now;
+      return;
+    }
+    h.past.push(currentSnapshot());
+    if (h.past.length > 200) h.past.shift();
+    h.future = [];
+    h.lastKind = kind;
+    h.lastAt = now;
+    syncHistoryFlags();
+  };
+
+  const applySnapshot = (snap: { body: string; title: string; tags: string[] }) => {
+    bodyRef.current = snap.body;
+    titleRef.current = snap.title;
+    tagsRef.current = snap.tags;
+    setBody(snap.body);
+    setTitle(snap.title);
+    setTags(snap.tags);
+    const clean =
+      composeNote(parsedRef.current, snap.tags, snap.body) === diskRef.current &&
+      snap.title === savedTitleRef.current;
+    setDirty(!clean);
+    dirtyRef.current = !clean;
+  };
+
+  const undo = () => {
+    const h = historyRef.current;
+    const prev = h.past.pop();
+    if (!prev) return;
+    h.future.push(currentSnapshot());
+    h.lastKind = "";
+    h.lastAt = 0;
+    applySnapshot(prev);
+    syncHistoryFlags();
+  };
+
+  const redo = () => {
+    const h = historyRef.current;
+    const next = h.future.pop();
+    if (!next) return;
+    h.past.push(currentSnapshot());
+    h.lastKind = "";
+    h.lastAt = 0;
+    applySnapshot(next);
+    syncHistoryFlags();
+  };
+
+  const applyBodyTransform = (transform: TextTransform) => {
+    const ta = bodyTextareaRef.current;
+    if (!ta || !isMarkdown) return;
+    const res = transform(ta.value, ta.selectionStart, ta.selectionEnd);
+    if (res.value === ta.value) return;
+    pushHistory("format");
+    setMenu(null);
+    bodyRef.current = res.value;
+    setBody(res.value);
+    markDirty();
+    window.requestAnimationFrame(() => {
+      const el = bodyTextareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(res.start, res.end);
+    });
+  };
+
+  const openMenuAt = (x: number, y: number) => {
+    const width = 230;
+    const height = 430;
+    setMenu({
+      x: Math.max(8, Math.min(x, window.innerWidth - width - 8)),
+      y: Math.max(8, Math.min(y, window.innerHeight - height - 8)),
+    });
+  };
 
   const loadTagSuggestions = async () => {
     try {
@@ -135,12 +353,15 @@ export default function Editor({
         if (!cancelled) {
           const p = parseNote(text);
           diskRef.current = text;
+          savedTitleRef.current = titleRef.current;
           setParsed(p);
+          parsedRef.current = p;
           setBody(p.body);
           setTags(p.tags);
           setDirty(false);
           dirtyRef.current = false;
           setConflict(false);
+          resetHistory();
         }
       } catch (err) {
         console.error("Error leyendo nota:", err);
@@ -178,6 +399,7 @@ export default function Editor({
   const applyTags = (nextTags: string[]) => {
     const clean = normalizeTags(nextTags);
     if (clean.join("\0") === tags.join("\0")) return;
+    pushHistory("tags");
     setTags(clean);
     markDirty();
   };
@@ -201,11 +423,13 @@ export default function Editor({
     const { dir, sep } = splitPath(currentPath);
     const targetPath = dir ? `${dir}${sep}${targetName}` : targetName;
     const contentToSave = composeNote(parsed, tags, body);
+    const renamed = targetPath !== currentPath;
+    const contentChanged = contentToSave !== diskRef.current;
 
     savingRef.current = true;
     setSaving(true);
     try {
-      if (targetPath !== currentPath) {
+      if (renamed) {
         await invoke("rename_note", {
           oldPath: currentPath,
           newPath: targetPath,
@@ -213,14 +437,19 @@ export default function Editor({
         setCurrentPath(targetPath);
       }
 
-      await invoke("save_note", { path: targetPath, content: contentToSave });
-      diskRef.current = contentToSave;
+      // Si solo cambió el nombre, renombrar ya movió el archivo intacto.
+      if (contentChanged || !renamed) {
+        if (contentChanged) {
+          await invoke("save_note", { path: targetPath, content: contentToSave });
+        }
+        diskRef.current = contentToSave;
+      }
+      savedTitleRef.current = targetName;
       setTitle(targetName);
       setDirty(false);
       dirtyRef.current = false;
       setConflict(false);
       onSaveComplete(targetPath, targetName);
-      void loadTagSuggestions();
       return true;
     } catch (err) {
       console.error("Error guardando nota:", err);
@@ -250,7 +479,29 @@ export default function Editor({
   // si los hay, avisamos de conflicto en lugar de sobrescribir en silencio.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    void listen<string>("vault-changed", async (event) => {
+    let timer: number | undefined;
+    let cancelled = false;
+    const checkExternalChange = async () => {
+      const path = currentPathRef.current;
+      try {
+        const disk = await invoke<string>("read_note", { path });
+        if (cancelled || disk === diskRef.current) return;
+        if (dirtyRef.current) {
+          setConflict(true);
+        } else {
+          const p = parseNote(disk);
+          diskRef.current = disk;
+          setParsed(p);
+          parsedRef.current = p;
+          setBody(p.body);
+          setTags(p.tags);
+          resetHistory();
+        }
+      } catch {
+        /* El archivo fue borrado o movido fuera de la app. */
+      }
+    };
+    void listen<string>("vault-changed", (event) => {
       const root = event.payload.replace(/[\\/]+$/, "");
       const path = currentPathRef.current;
       if (
@@ -261,47 +512,82 @@ export default function Editor({
       ) {
         return;
       }
-      void loadTagSuggestions();
-      try {
-        const disk = await invoke<string>("read_note", { path });
-        if (disk === diskRef.current) return;
-        if (dirtyRef.current) {
-          setConflict(true);
-        } else {
-          const p = parseNote(disk);
-          diskRef.current = disk;
-          setParsed(p);
-          setBody(p.body);
-          setTags(p.tags);
-        }
-      } catch {
-        /* El archivo fue borrado o movido fuera de la app. */
-      }
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => void checkExternalChange(), 250);
     }).then((fn) => {
-      unlisten = fn;
+      if (cancelled) fn();
+      else unlisten = fn;
     });
     return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
       if (unlisten) unlisten();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vaultPath]);
 
-  // Atajo Ctrl/Cmd + S para guardar manualmente (solo en la pestaña activa).
+  // Atajos de la pestaña activa: guardar, deshacer/rehacer, formato y vista previa.
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      const inBody = e.target === bodyTextareaRef.current;
+      if (mod && key === "s") {
         e.preventDefault();
         if (!loading && !savingRef.current) {
           void performSave(false);
         }
+        return;
+      }
+      if (inBody && mod && (key === "z" || key === "y")) {
+        e.preventDefault();
+        if (key === "y" || e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (inBody && isMarkdown && !preview && mod && (key === "b" || key === "i" || key === "k")) {
+        e.preventDefault();
+        if (key === "b") applyBodyTransform(wrapSelection("**", "**", "negrita"));
+        else if (key === "i") applyBodyTransform(wrapSelection("*", "*", "cursiva"));
+        else applyBodyTransform(transformLink("texto"));
+        return;
+      }
+      if (active && isMarkdown && mod && key === "e") {
+        e.preventDefault();
+        setPreview((value) => !value);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-    // performSave usa el estado del render actual.
+    // performSave y applyBodyTransform usan el estado del render actual.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, loading, title, body, tags, parsed, currentPath]);
+  }, [active, loading, title, body, tags, parsed, currentPath, isMarkdown, preview]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenu(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(null);
+    };
+    const onBlur = () => setMenu(null);
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [menu]);
+
+  useEffect(() => {
+    if (!active) setMenu(null);
+  }, [active]);
 
   // Guardado automático con un pequeño retardo tras dejar de escribir.
   useEffect(() => {
@@ -325,6 +611,7 @@ export default function Editor({
     if (!clean) return;
     const nextName = normalizeName(clean);
     if (nextName !== title) {
+      pushHistory("title");
       setTitle(nextName);
       markDirty();
     }
@@ -332,6 +619,7 @@ export default function Editor({
 
   const startAddTag = () => {
     if (!isMarkdown) return;
+    void loadTagSuggestions();
     setAddingTag(true);
     setTagInput("");
     window.requestAnimationFrame(() => tagInputRef.current?.focus());
@@ -348,6 +636,56 @@ export default function Editor({
       .filter((tag) => !tags.includes(tag) && (!q || tag.includes(q)))
       .slice(0, 8);
   }, [availableTags, tags, tagInput]);
+
+  const menuGroups: {
+    titleKey: string;
+    items: { id: string; label: string; run: () => void }[];
+  }[] = [
+    {
+      titleKey: "editor.menu.headingsGroup",
+      items: [1, 2, 3, 4, 5, 6].map((level) => ({
+        id: `h${level}`,
+        label: t(`editor.menu.heading${level}` as "editor.menu.heading1"),
+        run: () => applyBodyTransform(transformLines("heading", level)),
+      })),
+    },
+    {
+      titleKey: "editor.menu.formatGroup",
+      items: [
+        { id: "bold", label: t("editor.menu.bold"), run: () => applyBodyTransform(wrapSelection("**", "**", "negrita")) },
+        { id: "italic", label: t("editor.menu.italic"), run: () => applyBodyTransform(wrapSelection("*", "*", "cursiva")) },
+        { id: "strike", label: t("editor.menu.strike"), run: () => applyBodyTransform(wrapSelection("~~", "~~", "tachado")) },
+        { id: "code", label: t("editor.menu.inlineCode"), run: () => applyBodyTransform(wrapSelection("`", "`", "código")) },
+        { id: "codeblock", label: t("editor.menu.codeBlock"), run: () => applyBodyTransform(transformCodeBlock()) },
+        { id: "quote", label: t("editor.menu.quote"), run: () => applyBodyTransform(transformLines("quote")) },
+      ],
+    },
+    {
+      titleKey: "editor.menu.listsGroup",
+      items: [
+        { id: "bullet", label: t("editor.menu.bulletList"), run: () => applyBodyTransform(transformLines("bullet")) },
+        { id: "numbered", label: t("editor.menu.numberedList"), run: () => applyBodyTransform(transformLines("numbered")) },
+        { id: "task", label: t("editor.menu.taskList"), run: () => applyBodyTransform(transformLines("task")) },
+      ],
+    },
+    {
+      titleKey: "editor.menu.insertGroup",
+      items: [
+        { id: "link", label: t("editor.menu.link"), run: () => applyBodyTransform(transformLink("texto")) },
+        { id: "divider", label: t("editor.menu.divider"), run: () => applyBodyTransform(transformDivider()) },
+      ],
+    },
+    {
+      titleKey: "editor.menu.actionsGroup",
+      items: [
+        { id: "undo", label: t("editor.undo"), run: () => { setMenu(null); undo(); } },
+        { id: "redo", label: t("editor.redo"), run: () => { setMenu(null); redo(); } },
+        ...(isMarkdown
+          ? [{ id: "preview", label: t("editor.menu.preview"), run: () => { setMenu(null); setPreview((v) => !v); } }]
+          : []),
+      ],
+    },
+  ];
 
   return (
     <div className="flex flex-col h-full bg-base">
@@ -385,6 +723,24 @@ export default function Editor({
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 3v5h7V3M8 21v-6h8v6" />
                 </svg>
               </IconButton>
+              <IconButton
+                title={t("editor.undo")}
+                onClick={undo}
+                disabled={loading || !canUndo}
+              >
+                <svg {...ICON_PROPS}>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" />
+                </svg>
+              </IconButton>
+              <IconButton
+                title={t("editor.redo")}
+                onClick={redo}
+                disabled={loading || !canRedo}
+              >
+                <svg {...ICON_PROPS}>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3" />
+                </svg>
+              </IconButton>
               <IconButton title={t("editorBar.rename")} onClick={startRename} disabled={loading}>
                 <svg {...ICON_PROPS}>
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15.5 4.5l4 4M4 20l4.5-1 11-11a1.5 1.5 0 00-2.12-2.12L6.38 16.88 4 20z" />
@@ -400,6 +756,43 @@ export default function Editor({
                   <circle cx="7.5" cy="7.5" r="1.25" />
                 </svg>
               </IconButton>
+              <span className="w-px h-4 bg-line mx-1" aria-hidden="true" />
+              {isMarkdown && !preview && (
+                <IconButton
+                  title={t("editor.format")}
+                  active={menu !== null}
+                  onClick={(e) => {
+                    if (menu) {
+                      setMenu(null);
+                      return;
+                    }
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    openMenuAt(rect.left, rect.bottom + 4);
+                  }}
+                >
+                  <svg {...ICON_PROPS}>
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 6h16M4 12h10M4 18h13" />
+                  </svg>
+                </IconButton>
+              )}
+              {isMarkdown && (
+                <IconButton
+                  title={preview ? t("editor.edit") : t("editor.preview")}
+                  active={preview}
+                  onClick={() => setPreview((value) => !value)}
+                >
+                  {preview ? (
+                    <svg {...ICON_PROPS}>
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15.5 4.5l4 4M4 20l4.5-1 11-11a1.5 1.5 0 00-2.12-2.12L6.38 16.88 4 20z" />
+                    </svg>
+                  ) : (
+                    <svg {...ICON_PROPS}>
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+                      <circle cx="12" cy="12" r="2.5" />
+                    </svg>
+                  )}
+                </IconButton>
+              )}
               <span className="w-px h-4 bg-line mx-1" aria-hidden="true" />
               <IconButton title={t("editorBar.close")} onClick={onClose}>
                 <svg {...ICON_PROPS}>
@@ -539,17 +932,65 @@ export default function Editor({
         <div className="flex-1 flex items-center justify-center text-mute text-sm">
           {t("editor.loading")}
         </div>
+      ) : preview && isMarkdown ? (
+        <div className="flex-1 min-h-0 overflow-y-auto p-6">
+          {body.trim() ? (
+            <div
+              className="markdown-preview max-w-3xl"
+              dangerouslySetInnerHTML={{ __html: renderMarkdown(body) }}
+            />
+          ) : (
+            <p className="text-sm text-mute">{t("editor.previewEmpty")}</p>
+          )}
+        </div>
       ) : (
         <textarea
+          ref={bodyTextareaRef}
           value={body}
           onChange={(e) => {
+            pushHistory("body");
             setBody(e.target.value);
             markDirty();
           }}
+          onContextMenu={(e) => {
+            if (!isMarkdown) return;
+            e.preventDefault();
+            openMenuAt(e.clientX, e.clientY);
+          }}
           spellCheck={false}
-          className="flex-1 w-full p-6 bg-base text-ink resize-none focus:outline-none font-mono text-sm leading-relaxed placeholder:text-mute"
+          className="flex-1 min-h-0 w-full p-6 bg-base text-ink resize-none focus:outline-none font-mono text-sm leading-relaxed placeholder:text-mute"
           placeholder={t("editor.placeholder")}
         />
+      )}
+
+      {menu && (
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label={t("editor.contextMenu")}
+          style={{ left: menu.x, top: menu.y }}
+          className="fixed z-50 w-[230px] max-h-[430px] overflow-y-auto rounded-lg border border-line bg-surface shadow-2xl shadow-black/40 py-1 text-xs"
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          {menuGroups.map((group) => (
+            <div key={group.titleKey} className="border-b border-line/70 last:border-b-0 py-1">
+              <div className="px-3 py-1 text-[10px] uppercase tracking-wide text-mute">
+                {t(group.titleKey)}
+              </div>
+              {group.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="menuitem"
+                  onClick={item.run}
+                  className="w-full text-left px-3 py-1.5 text-ink hover:bg-hover hover:text-accent-600 dark:hover:text-accent-300 transition-colors"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );

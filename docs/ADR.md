@@ -526,3 +526,43 @@ recompilar para distribuirlos.
     propias conservarán su color hasta que se actualicen.
   - El círculo de cambios pendientes y la barra de acciones solo aparecen en su
     contexto (pestaña/editor), sin añadir altura innecesaria a la ventana.
+
+---
+
+## ADR-0015 — Guardado sin bloqueos y edición Markdown en notas normales
+
+- **Estado:** aceptado (implementado)
+- **Contexto:** en vaults sobre FUSE (`fuseblk`) cada operación de archivo
+  cuesta decenas o cientos de milisegundos. `save_note`, `rename_note`,
+  `create_note` y `read_note` eran comandos Tauri síncronos en el hilo
+  principal; el watcher emitía `vault-changed` por la propia escritura, lo que
+  provocaba reescaneos completos del vault (`WalkDir` + lectura de cada nota),
+  remontaje de la cuadrícula y relecturas de la nota. Además, las notas `.md`
+  sencillas solo mostraban texto plano en el editor del núcleo.
+- **Decisión:**
+  - Los comandos de archivo de `lib.rs` y `vault_fs.rs` se declaran
+    `#[tauri::command(async)]` para no bloquear el hilo principal.
+  - `save_note` actualiza solo la fila de esa nota y sus etiquetas en SQLite
+    (`reindex_note`); crear, borrar y renombrar actualizan el índice de forma
+    incremental.
+  - El watcher mantiene un registro de escrituras propias (`recent_writes`,
+    TTL 1500 ms) y descarta los eventos que solo afectan a esas rutas.
+  - El frontend deja de remontar la cuadrícula al guardar: `sefer:notes-changed`
+    solo dispara un escaneo del árbol de Sidebar cuando hubo alta, baja o
+    renombrado; las etiquetas se refrescan con debounce. Al renombrar sin
+    cambiar el texto no se reescribe el archivo. Las sugerencias de etiquetas
+    se cargan al abrir el campo de etiqueta.
+  - Las notas `.md` del núcleo ganan vista previa Markdown con `markdown-it` y
+    `markdown-it-task-lists` (`renderMarkdown` en `src/markdown.ts`), sin HTML
+    embebido (`html: false`). El editor mantiene un historial propio de
+    body/título/etiquetas para `Ctrl/Cmd+Z`, `Ctrl+Shift+Z` y `Ctrl/Cmd+Y`, y
+    ofrece un menú contextual de formato Markdown (clic derecho o botón de la
+    barra fina) que transforma la selección o las líneas afectadas.
+- **Consecuencias:**
+  - Guardar en vaults FUSE deja de congelar la interfaz y de recorrer el vault
+    completo; el coste queda en una escritura + una transacción SQLite pequeña.
+  - Las notas `.txt` siguen siendo texto plano. Toda transformación del menú
+    contextual es texto Markdown estándar, por lo que el archivo en disco sigue
+    siendo portable y el undo del editor puede revertirla.
+  - Los estilos de la vista previa viven en `src/index.css` con los tokens del
+    tema, por lo que respetan claro/oscuro y la paleta blanco/carbón + dorado.

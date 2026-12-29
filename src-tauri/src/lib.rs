@@ -8,9 +8,11 @@ use vault_fs::*;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 use walkdir::WalkDir;
 
@@ -42,6 +44,17 @@ struct AppState {
     vaults: Mutex<Vec<Vault>>,
     db: Mutex<Connection>,
     watchers: Mutex<Vec<RecommendedWatcher>>,
+    /// Rutas escritas por la propia app: el watcher ignora sus eventos para
+    /// no reescanear el vault tras cada guardado.
+    pub(crate) recent_writes: Arc<Mutex<HashMap<String, Instant>>>,
+}
+
+pub(crate) fn mark_internal_write(writes: &Arc<Mutex<HashMap<String, Instant>>>, path: &str) {
+    if let Ok(mut map) = writes.lock() {
+        let now = Instant::now();
+        map.retain(|_, at| now.duration_since(*at) < Duration::from_millis(1500));
+        map.insert(path.to_string(), now);
+    }
 }
 
 // ── Fase 0: Comandos base ───────────────────────────────────────────────
@@ -70,7 +83,7 @@ fn app_health(app: tauri::AppHandle) -> HealthInfo {
 
 // ── Fase 1: Vaults y explorador ─────────────────────────────────────────
 
-#[tauri::command]
+#[tauri::command(async)]
 fn add_vault(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
@@ -108,10 +121,22 @@ fn add_vault(
     // Watcher recursivo: notifica al frontend de cambios externos.
     let watched_path = vault.path.clone();
     let app_handle = app.clone();
+    let writes = Arc::clone(&state.recent_writes);
     let mut watcher = notify::recommended_watcher(move |res: Result<notify::Event, notify::Error>| {
-        if res.is_ok() {
-            let _ = app_handle.emit("vault-changed", &watched_path);
+        let Ok(event) = res else { return };
+        if !event.paths.is_empty() {
+            if let Ok(mut map) = writes.lock() {
+                let now = Instant::now();
+                map.retain(|_, at| now.duration_since(*at) < Duration::from_millis(1500));
+                let all_internal = event.paths.iter().all(|p| {
+                    map.contains_key(&p.to_string_lossy().to_string())
+                });
+                if all_internal {
+                    return;
+                }
+            }
         }
+        let _ = app_handle.emit("vault-changed", &watched_path);
     })
     .map_err(|e| format!("No se pudo crear el watcher: {e}"))?;
 
@@ -129,7 +154,7 @@ fn list_vaults(state: tauri::State<'_, AppState>) -> Vec<Vault> {
     state.vaults.lock().unwrap().clone()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn scan_vault(path: String) -> Result<Vec<FileEntry>, String> {
     let dir = Path::new(&path);
     if !dir.exists() {
@@ -159,32 +184,167 @@ fn scan_vault(path: String) -> Result<Vec<FileEntry>, String> {
 
 // ── Fase 2: Notas básicas ───────────────────────────────────────────────
 
-#[tauri::command]
+#[tauri::command(async)]
 fn read_note(path: String) -> Result<String, String> {
     fs::read_to_string(&path).map_err(|e| format!("Error leyendo {}: {}", path, e))
 }
 
-#[tauri::command]
-fn save_note(path: String, content: String) -> Result<(), String> {
-    fs::write(&path, content).map_err(|e| format!("Error guardando {}: {}", path, e))
+/// Actualiza el índice SQLite de una sola nota tras guardarla, sin recorrer
+/// todo el vault en el hilo principal.
+pub(crate) fn reindex_note(
+    state: &AppState,
+    path: &str,
+    content: &str,
+) -> Result<(), String> {
+    let ext = Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("");
+    if ext != "md" && ext != "txt" {
+        return Ok(());
+    }
+    let name = Path::new(path)
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
+    let tags = if ext == "md" {
+        extract_tags_from_frontmatter(content)
+    } else {
+        Vec::new()
+    };
+    let trimmed = content.trim_start();
+    let body = if trimmed.starts_with("---") {
+        if let Some(end) = trimmed[3..].find("\n---") {
+            trimmed[end + 7..].trim_start()
+        } else {
+            trimmed
+        }
+    } else {
+        trimmed
+    };
+    let preview: String = body.chars().take(120).collect();
+    let preview = preview.replace('\n', " ");
+
+    let conn = state.db.lock().map_err(|_| "Índice bloqueado".to_string())?;
+    let vault_path: Option<String> = conn
+        .query_row(
+            "SELECT vault_path FROM notes WHERE path = ?1",
+            params![path],
+            |row| row.get(0),
+        )
+        .ok();
+    let vault_path = match vault_path {
+        Some(v) => v,
+        None => return Ok(()),
+    };
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| format!("Error iniciando transacción: {e}"))?;
+    tx.execute("DELETE FROM note_tags WHERE note_path = ?1", params![path])
+        .map_err(|e| e.to_string())?;
+    tx.execute(
+        "INSERT OR REPLACE INTO notes (path, vault_path, name, preview, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            path,
+            vault_path,
+            name,
+            preview,
+            chrono::Utc::now().timestamp()
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    {
+        let mut insert_tag = tx
+            .prepare_cached("INSERT OR IGNORE INTO note_tags (note_path, tag) VALUES (?1, ?2)")
+            .map_err(|e| e.to_string())?;
+        for tag in &tags {
+            insert_tag
+                .execute(params![path, tag])
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-fn create_note(path: String) -> Result<(), String> {
+#[tauri::command(async)]
+fn save_note(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    content: String,
+) -> Result<(), String> {
+    mark_internal_write(&state.recent_writes, &path);
+    fs::write(&path, &content).map_err(|e| format!("Error guardando {}: {}", path, e))?;
+    // El índice puede no contener aún la nota (p. ej. recién creada); no es
+    // un error de guardado si no hay fila que actualizar.
+    let _ = reindex_note(&state, &path, &content);
+    Ok(())
+}
+
+/// Elimina del índice SQLite una nota (o una carpeta entera) sin recorrer el
+/// vault. Las etiquetas se borran en cascada.
+pub(crate) fn remove_from_index(state: &AppState, path: &str) {
+    let Ok(conn) = state.db.lock() else { return };
+    let prefix = format!("{}/%", path.trim_end_matches(['/', '\\']));
+    let _ = conn.execute(
+        "DELETE FROM notes WHERE path = ?1 OR path LIKE ?2",
+        params![path, prefix],
+    );
+}
+
+/// Mueve en el índice SQLite una nota renombrada.
+pub(crate) fn rename_in_index(state: &AppState, old_path: &str, new_path: &str) {
+    let Ok(conn) = state.db.lock() else { return };
+    let name = Path::new(new_path)
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
+    let _ = conn.execute(
+        "UPDATE notes SET path = ?1, name = ?2 WHERE path = ?3",
+        params![new_path, name, old_path],
+    );
+    let _ = conn.execute(
+        "UPDATE note_tags SET note_path = ?1 WHERE note_path = ?2",
+        params![new_path, old_path],
+    );
+}
+
+#[tauri::command(async)]
+fn create_note(
+    state: tauri::State<'_, AppState>,
+    path: String,
+) -> Result<(), String> {
     if Path::new(&path).exists() {
         return Err("El archivo ya existe".into());
     }
+    mark_internal_write(&state.recent_writes, &path);
     fs::write(&path, "").map_err(|e| format!("Error creando {}: {}", path, e))
 }
 
-#[tauri::command]
-fn delete_note(path: String) -> Result<(), String> {
-    fs::remove_file(&path).map_err(|e| format!("Error borrando {}: {}", path, e))
+#[tauri::command(async)]
+fn delete_note(
+    state: tauri::State<'_, AppState>,
+    path: String,
+) -> Result<(), String> {
+    mark_internal_write(&state.recent_writes, &path);
+    fs::remove_file(&path).map_err(|e| format!("Error borrando {}: {}", path, e))?;
+    remove_from_index(&state, &path);
+    Ok(())
 }
 
-#[tauri::command]
-fn rename_note(old_path: String, new_path: String) -> Result<(), String> {
-    fs::rename(&old_path, &new_path).map_err(|e| format!("Error renombrando: {}", e))
+#[tauri::command(async)]
+fn rename_note(
+    state: tauri::State<'_, AppState>,
+    old_path: String,
+    new_path: String,
+) -> Result<(), String> {
+    mark_internal_write(&state.recent_writes, &old_path);
+    mark_internal_write(&state.recent_writes, &new_path);
+    fs::rename(&old_path, &new_path).map_err(|e| format!("Error renombrando: {}", e))?;
+    rename_in_index(&state, &old_path, &new_path);
+    Ok(())
 }
 
 // ── Fase 3: Tags y cuadrículas ──────────────────────────────────────────
@@ -253,7 +413,7 @@ fn init_db(conn: &Connection) -> Result<(), String> {
 
 /// Escanea recursivamente un vault, devuelve las notas con tags y
 /// actualiza el índice SQLite (tablas notes y note_tags).
-#[tauri::command]
+#[tauri::command(async)]
 fn get_notes_with_tags(
     state: tauri::State<'_, AppState>,
     vault_path: String,
@@ -356,7 +516,7 @@ fn get_notes_with_tags(
 }
 
 /// Devuelve todos los tags únicos del vault desde el índice SQLite.
-#[tauri::command]
+#[tauri::command(async)]
 fn get_all_tags(
     state: tauri::State<'_, AppState>,
     vault_path: String,
@@ -402,6 +562,7 @@ pub fn run() {
                 vaults: Mutex::new(Vec::new()),
                 db: Mutex::new(conn),
                 watchers: Mutex::new(Vec::new()),
+                recent_writes: Arc::new(Mutex::new(HashMap::new())),
             });
             start_reminder_loop(app.handle().clone());
             Ok(())

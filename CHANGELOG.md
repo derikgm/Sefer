@@ -33,13 +33,38 @@
   banda de etiquetas (chips con borde y `×`, alta con autocompletado desde el
   vault) que reescribe solo `tags` en el frontmatter YAML (ADR-0014).
 - **Paleta negro carbón + amarillo**: tema oscuro `#121212`–`#2e2e2e` con
-  amarillo vivo y tema claro en papel cálido con amarillo profundo; las clases
+  amarillo vivo y tema claro blanco con dorado legible; las clases
   `amber-*` se sustituyeron por el token semántico `accent-*`, también en el
   plugin Almacén y en el sitio de documentación (ADR-0014).
 - **Indicador de cambios pendientes** más visible (círculo amarillo con halo)
   junto al nombre de la pestaña cuando el autoguardado está desactivado.
+- **Notas Markdown en el editor normal**: las notas `.md` (no solo las del
+  plugin Almacén) tienen vista previa renderizada con `markdown-it` +
+  `markdown-it-task-lists` (encabezados, listas, checklists, citas, código,
+  tablas, enlaces), botón/atajo `Ctrl/Cmd+E` para alternar editar/vista previa
+  y menú contextual (clic derecho o botón de formato) con encabezados H1–H6,
+  negrita, cursiva, tachado, código, bloque de código, cita, listas con
+  viñetas/numeradas/de tareas, enlace, línea divisoria, deshacer/rehacer y
+  vista previa. Atajos `Ctrl/Cmd+B`, `Ctrl/Cmd+I` y `Ctrl/Cmd+K` en el cuerpo.
+- **Deshacer/rehacer (`Ctrl/Cmd+Z`, `Ctrl+Shift+Z`, `Ctrl/Cmd+Y`)** en el
+  editor de notas, con historial propio para texto, título y etiquetas,
+  agrupación de pulsaciones y botones en la barra fina. No interfiere con los
+  campos de renombrar ni de etiquetas, que conservan su deshacer nativo.
+- **Paleta claro/oscuro actualizada**: modo claro blanco con dorado (ámbar
+  legible sobre blanco) y modo oscuro carbón `#121212` con dorado vivo; se
+  retiraron los restos azules (`sky-*`) de Todos y del plugin Almacén.
 
 ### Corregido
+- **Espacio gigante sobre el tabbar en cuadrícula**: el contenedor de notas y
+  la cuadrícula ahora usan `flex-1 min-h-0` con scroll interno, por lo que la
+  cuadrícula ocupa todo el alto disponible con o sin pestañas abiertas.
+- **Freeze/lentitud al guardar con `Ctrl+S`** (ADR-0015): los comandos de
+  archivo de Rust pasan a asíncronos (`#[tauri::command(async)]`), `save_note`
+  reindexa solo la nota guardada en SQLite en vez de recorrer el vault, el
+  watcher ignora las escrituras propias recientes y el frontend deja de
+  reescanear el vault/remontar la cuadrícula tras cada guardado; renombrar ya
+  no reescribe el contenido si no cambió, y las sugerencias de etiquetas se
+  cargan solo al abrir el campo de etiqueta.
 - Error `Can't find variable: process` al cargar el bundle de Almacén y ausencia
   del icono en el IconRail: doble capa con `define: { "process.env.NODE_ENV": ... }`
   en la compilación del plugin y un shim de `process` inyectado por el runtime del

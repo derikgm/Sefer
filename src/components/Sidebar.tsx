@@ -92,11 +92,6 @@ export default function Sidebar({
     }
   };
 
-  const reload = (path: string) => {
-    void loadFiles(path);
-    void loadTags(path);
-  };
-
   const handlePickVault = async () => {
     if (picking) return;
     setPicking(true);
@@ -147,14 +142,37 @@ export default function Sidebar({
   useEffect(() => {
     if (!activeVault) return;
     let unlisten: (() => void) | undefined;
+    let filesTimer: number | undefined;
+    let tagsTimer: number | undefined;
+    const path = activeVault.path;
+    const scheduleFiles = () => {
+      if (filesTimer) window.clearTimeout(filesTimer);
+      filesTimer = window.setTimeout(() => void loadFiles(path), 350);
+    };
+    const scheduleTags = () => {
+      if (tagsTimer) window.clearTimeout(tagsTimer);
+      tagsTimer = window.setTimeout(() => void loadTags(path), 150);
+    };
     listen<string>("vault-changed", (event) => {
-      if (event.payload === activeVault.path) {
-        reload(activeVault.path);
+      if (event.payload === path) {
+        scheduleFiles();
+        scheduleTags();
       }
     }).then((fn) => {
       unlisten = fn;
     });
+    const onLocalChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ renamed?: boolean }>).detail;
+      // Un guardado normal solo puede cambiar etiquetas; escanear el árbol
+      // de archivos se reserva para altas, bajas y renombrados.
+      if (detail?.renamed) scheduleFiles();
+      scheduleTags();
+    };
+    window.addEventListener("sefer:notes-changed", onLocalChanged);
     return () => {
+      if (filesTimer) window.clearTimeout(filesTimer);
+      if (tagsTimer) window.clearTimeout(tagsTimer);
+      window.removeEventListener("sefer:notes-changed", onLocalChanged);
       if (unlisten) unlisten();
     };
   }, [activeVault]);

@@ -32,13 +32,13 @@ function TrashIcon() {
   return (<svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M19 7l-.9 12.1a2 2 0 01-2 1.9H7.9a2 2 0 01-2-1.9L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3m-9 0h14" /></svg>);
 }
 
-const PRIORITY_STYLES: Record<number, string> = { 1: "text-sky-500", 2: "text-accent-500", 3: "text-red-500" };
+const PRIORITY_STYLES: Record<number, string> = { 1: "text-mute", 2: "text-accent-500", 3: "text-red-500" };
 
 export default function TodoRow({ todo, list, now, showList = false, onToggle, onOpen, onDelete, onOpenNote }: TodoRowProps) {
   const { t } = useI18n();
   const nowDate = new Date(now * 1000);
   const tone = todo.dueAt != null ? dueTone(todo.dueAt, nowDate, todo.done) : "normal";
-  const dueClass = tone === "overdue" ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30" : tone === "today" ? "bg-accent-500/10 text-accent-600 dark:text-accent-400 border-accent-500/30" : tone === "soon" ? "bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/25" : "bg-elevated text-dim border-line";
+  const dueClass = tone === "overdue" ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30" : tone === "today" ? "bg-accent-500/10 text-accent-600 dark:text-accent-400 border-accent-500/30" : tone === "soon" ? "bg-elevated text-dim border-line" : "bg-elevated text-dim border-line";
   const reminderTone = todo.remindAt != null && !todo.done && todo.remindAt <= now ? "bg-accent-500/10 text-accent-600 dark:text-accent-400 border-accent-500/30" : "bg-elevated text-dim border-line";
 
   return (

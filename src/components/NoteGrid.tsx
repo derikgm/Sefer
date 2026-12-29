@@ -45,12 +45,24 @@ export default function NoteGrid({
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
+    let timer: number | undefined;
+    const scheduleReload = () => {
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => void loadData(), 250);
+    };
+    const onLocalChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ renamed?: boolean }>).detail;
+      if (detail?.renamed) scheduleReload();
+    };
     listen<string>("vault-changed", (event) => {
-      if (event.payload === vault.path) void loadData();
+      if (event.payload === vault.path) scheduleReload();
     }).then((fn) => {
       unlisten = fn;
     });
+    window.addEventListener("sefer:notes-changed", onLocalChanged);
     return () => {
+      if (timer) window.clearTimeout(timer);
+      window.removeEventListener("sefer:notes-changed", onLocalChanged);
       if (unlisten) unlisten();
     };
   }, [vault.path, loadData]);
@@ -72,9 +84,9 @@ export default function NoteGrid({
   }[columns];
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col flex-1 min-h-0">
       {/* Cabecera de la cuadrícula: contador, columnas y nueva nota */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-line">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-line shrink-0">
         <span className="text-sm text-dim">
           {t(
             filteredNotes.length === 1 ? "notes.noteOne" : "notes.noteMany",
@@ -121,7 +133,7 @@ export default function NoteGrid({
             : t("notes.emptyInVault")}
         </div>
       ) : (
-        <div className={`grid ${gridClass} gap-3 overflow-y-auto`}>
+        <div className={`grid ${gridClass} gap-3 content-start flex-1 min-h-0 overflow-y-auto`}>
           {filteredNotes.map((note) => (
             <div
               key={note.path}
