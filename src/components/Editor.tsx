@@ -192,6 +192,7 @@ export default function Editor({
   const [availableTags, setAvailableTags] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -449,11 +450,16 @@ export default function Editor({
       setDirty(false);
       dirtyRef.current = false;
       setConflict(false);
+      setSaveError(null);
       onSaveComplete(targetPath, targetName);
       return true;
     } catch (err) {
       console.error("Error guardando nota:", err);
-      if (!silent) alert(t("editor.saveError", { error: String(err) }));
+      const message = err instanceof Error ? err.message : String(err);
+      setSaveError(message);
+      if (!silent) {
+        // El banner ya muestra el error; mantenemos el alert fuera para no duplicar ruido.
+      }
       return false;
     } finally {
       savingRef.current = false;
@@ -923,6 +929,29 @@ export default function Editor({
               className="px-2 py-1 rounded bg-accent-600 hover:bg-accent-500 text-accent-ink transition-colors"
             >
               {t("editor.conflictReload")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {saveError && !conflict && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-red-500/40 bg-red-500/10 text-xs text-ink shrink-0">
+          <span className="min-w-0 break-words">{t("editor.saveError", { error: saveError })}</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSaveError(null)}
+              className="px-2 py-1 rounded border border-line text-dim hover:text-ink hover:bg-hover transition-colors"
+            >
+              {t("editor.dismiss")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void performSave(false)}
+              disabled={saving || loading}
+              className="px-2 py-1 rounded bg-accent-600 hover:bg-accent-500 text-accent-ink transition-colors disabled:opacity-50"
+            >
+              {t("editor.retrySave")}
             </button>
           </div>
         </div>

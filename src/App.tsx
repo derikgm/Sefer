@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useI18n } from "./i18n";
 import { usePluginRegistry } from "./plugins/usePluginRegistry";
 import { usePluginGeneration } from "./plugins/runtime";
-import { applyTheme, getAutoSavePreference, getStoredTheme, nextTheme, saveAutoSavePreference, saveTheme, type Theme } from "./theme";
+import { applyTheme, getAutoSavePreference, getStoredTheme, loadTabsSession, nextTheme, saveAutoSavePreference, saveTabsSession, saveTheme, type Theme } from "./theme";
 import { pluginSectionId, type FileEntry, type NoteCard, type OpenTab, type Section, type Vault } from "./types";
 import type { PaletteCommand } from "./components/CommandPalette";
 import CommandPalette from "./components/CommandPalette";
@@ -19,7 +20,8 @@ import PluginErrorBoundary from "./plugins/PluginErrorBoundary";
 
 type PendingClose =
   | { kind: "tab"; id: string }
-  | { kind: "tabs"; ids: string[]; vault?: Vault };
+  | { kind: "tabs"; ids: string[]; vault?: Vault }
+  | { kind: "window" };
 
 export default function App() {
   const { t } = useI18n();
@@ -112,6 +114,16 @@ export default function App() {
     notifyNotesChanged(renamed);
   }, [notifyNotesChanged]);
 
+  // Persistir pestañas abiertas por vault (solo ruta/nombre; dirty no persiste).
+  useEffect(() => {
+    if (!activeVault) return;
+    const session = {
+      tabs: tabs.map((tab) => ({ path: tab.path, name: tab.name })),
+      activePath: tabs.find((tab) => tab.id === activeTabId)?.path ?? null,
+    };
+    saveTabsSession(activeVault.path, session);
+  }, [activeVault, tabs, activeTabId]);
+
   const removeTabs = useCallback((ids: string[]) => {
     const closing = new Set(ids);
     setTabs((prev) => prev.filter((tab) => !closing.has(tab.id)));
@@ -125,6 +137,41 @@ export default function App() {
     setSelectedTag(null);
     bumpRefresh();
   }, []);
+
+  // Restaurar pestañas al cambiar de vault; revalida que existan en disco.
+  useEffect(() => {
+    if (!activeVault) return;
+    let cancelled = false;
+    const restore = async () => {
+      const stored = loadTabsSession(activeVault.path);
+      if (stored.tabs.length === 0) return;
+      const restored: OpenTab[] = [];
+      for (const item of stored.tabs) {
+        try {
+          await invoke<string>("read_note", { path: item.path });
+          restored.push({
+            id: `note-${++tabSeq.current}`,
+            path: item.path,
+            name: item.name,
+            dirty: false,
+            autoSave,
+          });
+        } catch {
+          // La nota ya no existe o no es legible; se omite.
+        }
+      }
+      if (cancelled) return;
+      setTabs(restored);
+      const active = restored.find((t) => t.path === stored.activePath) ?? restored[restored.length - 1] ?? null;
+      setActiveTabId(active?.id ?? null);
+    };
+    void restore();
+    return () => {
+      cancelled = true;
+    };
+    // autoSave solo define default de nuevas pestañas; no debe re-restaurar sesión.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeVault?.id, activeVault?.path]);
 
   const requestCloseTab = useCallback((id: string) => {
     const tab = tabs.find((item) => item.id === id);
@@ -157,12 +204,23 @@ export default function App() {
     if (!pendingClose) return;
     setCloseBusy(true);
     try {
-      const ids = pendingClose.kind === "tab" ? [pendingClose.id] : pendingClose.ids;
+      const ids =
+        pendingClose.kind === "tab"
+          ? [pendingClose.id]
+          : pendingClose.kind === "tabs"
+            ? pendingClose.ids
+            : tabsRef.current.map((tab) => tab.id);
       if (action === "save") {
         for (const id of ids) {
           const handle = handlesRef.current.get(id);
           if (handle && !(await handle.save())) return;
         }
+      }
+      if (pendingClose.kind === "window") {
+        setPendingClose(null);
+        // La destrucción cierra la ventana sin volver a disparar confirmación.
+        await getCurrentWindow().destroy();
+        return;
       }
       removeTabs(ids);
       if (pendingClose.kind === "tabs" && pendingClose.vault) {
@@ -173,6 +231,27 @@ export default function App() {
       setCloseBusy(false);
     }
   };
+
+  // Confirmar cierre de ventana si hay notas con cambios pendientes.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void getCurrentWindow()
+      .onCloseRequested((event) => {
+        const dirtyTabs = tabsRef.current.filter((tab) => tab.dirty);
+        if (dirtyTabs.length === 0) return;
+        event.preventDefault();
+        setPendingClose((current) => current ?? { kind: "window" });
+      })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch((err) => {
+        console.error("No se pudo registrar onCloseRequested:", err);
+      });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
 
   const openNote = useCallback((path: string, name: string) => {
     setSection("notas");
@@ -300,6 +379,7 @@ export default function App() {
   ];
 
   const pendingTab = pendingClose?.kind === "tab" ? tabs.find((tab) => tab.id === pendingClose.id) : null;
+  const dirtyCount = tabs.filter((tab) => tab.dirty).length;
   const closeDialog = pendingClose
     ? pendingClose.kind === "tab"
       ? {
@@ -308,16 +388,23 @@ export default function App() {
           saveLabel: t("tabs.saveAndClose"),
           discardLabel: t("tabs.discardAndClose"),
         }
+      : pendingClose.kind === "window"
+        ? {
+            title: t("tabs.confirmCloseWindowTitle"),
+            body: t("tabs.confirmCloseWindowBody", { count: dirtyCount }),
+            saveLabel: t("tabs.saveAllAndQuit"),
+            discardLabel: t("tabs.discardAllAndQuit"),
+          }
       : pendingClose.vault
         ? {
             title: t("tabs.confirmSwitchVaultTitle"),
-            body: t("tabs.confirmSwitchVaultBody", { count: tabs.filter((tab) => tab.dirty).length }),
+            body: t("tabs.confirmSwitchVaultBody", { count: dirtyCount }),
             saveLabel: t("tabs.saveAllAndSwitch"),
             discardLabel: t("tabs.discardAllAndSwitch"),
           }
         : {
             title: t("tabs.confirmCloseAllTitle"),
-            body: t("tabs.confirmCloseAllBody", { count: tabs.filter((tab) => tab.dirty).length }),
+            body: t("tabs.confirmCloseAllBody", { count: dirtyCount }),
             saveLabel: t("tabs.saveAllAndClose"),
             discardLabel: t("tabs.discardAllAndClose"),
           }

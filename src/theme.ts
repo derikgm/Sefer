@@ -2,6 +2,7 @@ export type Theme = "light" | "dark" | "system";
 
 const THEME_KEY = "sefer_theme";
 const AUTOSAVE_KEY = "sefer_autosave";
+const TABS_KEY_PREFIX = "sefer_tabs_v1:";
 
 export function getStoredTheme(): Theme {
   const saved = localStorage.getItem(THEME_KEY);
@@ -46,4 +47,45 @@ export function getAutoSavePreference(): boolean {
 
 export function saveAutoSavePreference(enabled: boolean): void {
   localStorage.setItem(AUTOSAVE_KEY, enabled ? "true" : "false");
+}
+
+export interface StoredTabState {
+  path: string;
+  name: string;
+}
+
+export interface StoredTabsSession {
+  tabs: StoredTabState[];
+  activePath: string | null;
+}
+
+function tabsKey(vaultPath: string): string {
+  return `${TABS_KEY_PREFIX}${encodeURIComponent(vaultPath)}`;
+}
+
+export function loadTabsSession(vaultPath: string): StoredTabsSession {
+  try {
+    const raw = localStorage.getItem(tabsKey(vaultPath));
+    if (!raw) return { tabs: [], activePath: null };
+    const parsed = JSON.parse(raw) as Partial<StoredTabsSession>;
+    const tabs = Array.isArray(parsed.tabs)
+      ? parsed.tabs
+          .filter((t): t is StoredTabState => !!t && typeof t.path === "string" && typeof t.name === "string")
+          .map((t) => ({ path: t.path, name: t.name }))
+      : [];
+    return {
+      tabs,
+      activePath: typeof parsed.activePath === "string" ? parsed.activePath : null,
+    };
+  } catch {
+    return { tabs: [], activePath: null };
+  }
+}
+
+export function saveTabsSession(vaultPath: string, session: StoredTabsSession): void {
+  try {
+    localStorage.setItem(tabsKey(vaultPath), JSON.stringify(session));
+  } catch {
+    /* ignore quota/storage errors */
+  }
 }

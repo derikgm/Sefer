@@ -1,12 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capacidad por defecto de la ventana principal",
-  "windows": [
-    "main"
-  ],
+  "description": "Permisos base para la ventana principal de Sefer",
+  "windows": ["main"],
   "permissions": [
     "core:default",
+    "core:window:allow-close",
+    "core:window:allow-destroy",
     "dialog:default",
     "notification:default"
   ]
