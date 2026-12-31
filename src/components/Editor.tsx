@@ -4,101 +4,15 @@ import { listen } from "@tauri-apps/api/event";
 import { useI18n } from "../i18n";
 import { composeNote, normalizeTags, parseNote, sanitizeTag, type ParsedNote } from "../frontmatter";
 import { renderMarkdown } from "../markdown";
-
-type TextTransform = (
-  value: string,
-  start: number,
-  end: number,
-) => { value: string; start: number; end: number };
-
-const BLOCK_PREFIX = /^(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+\.\s+)/;
-
-function wrapSelection(before: string, after: string, placeholder: string): TextTransform {
-  return (value, start, end) => {
-    const selected = value.slice(start, end);
-    const inner = selected || placeholder;
-    const next = value.slice(0, start) + before + inner + after + value.slice(end);
-    const selStart = start + before.length;
-    return { value: next, start: selStart, end: selStart + inner.length };
-  };
-}
-
-function transformCodeBlock(): TextTransform {
-  return (value, start, end) => {
-    const selected = value.slice(start, end);
-    const inner = selected || "";
-    const next = `${value.slice(0, start)}\`\`\`\n${inner}\n\`\`\`${value.slice(end)}`;
-    if (selected) {
-      const selStart = start + 4;
-      return { value: next, start: selStart, end: selStart + inner.length };
-    }
-    const caret = start + 4;
-    return { value: next, start: caret, end: caret };
-  };
-}
-
-function transformLink(placeholder: string): TextTransform {
-  return (value, start, end) => {
-    const selected = value.slice(start, end);
-    const label = selected || placeholder;
-    const url = "https://";
-    const next = `${value.slice(0, start)}[${label}](${url})${value.slice(end)}`;
-    const urlStart = start + label.length + 3;
-    return { value: next, start: urlStart, end: urlStart + url.length };
-  };
-}
-
-function transformDivider(): TextTransform {
-  return (value, start, end) => {
-    const before = value.slice(0, start);
-    const insert = before.length === 0 || before.endsWith("\n") ? "---\n\n" : "\n\n---\n\n";
-    const next = before + insert + value.slice(end);
-    const caret = start + insert.length;
-    return { value: next, start: caret, end: caret };
-  };
-}
-
-type LineKind = "heading" | "quote" | "bullet" | "numbered" | "task";
-
-function transformLines(kind: LineKind, level = 1): TextTransform {
-  const test: RegExp = {
-    heading: /^#{1,6}\s+/,
-    quote: /^>\s?/,
-    bullet: /^[-*+]\s+(?!\[[ xX]\]\s+)/,
-    numbered: /^\d+\.\s+/,
-    task: /^[-*+]\s+\[[ xX]\]\s+/,
-  }[kind];
-  const prefixFor = (index: number) =>
-    kind === "heading"
-      ? `${"#".repeat(level)} `
-      : kind === "quote"
-        ? "> "
-        : kind === "bullet"
-          ? "- "
-          : kind === "task"
-            ? "- [ ] "
-            : `${index + 1}. `;
-  return (value, start, end) => {
-    const lineStart = start === 0 ? 0 : value.lastIndexOf("\n", start - 1) + 1;
-    let lineEnd = value.indexOf("\n", end);
-    if (lineEnd === -1) lineEnd = value.length;
-    const block = value.slice(lineStart, lineEnd);
-    const lines = block.split("\n");
-    const allMatch = lines.every((line) => test.test(line));
-    const nextLines = lines.map((line, index) => {
-      if (lines.length > 1 && line.trim().length === 0) return line;
-      if (allMatch) return line.replace(test, "");
-      return prefixFor(index) + line.replace(BLOCK_PREFIX, "");
-    });
-    const nextBlock = nextLines.join("\n");
-    const next = value.slice(0, lineStart) + nextBlock + value.slice(lineEnd);
-    if (start === end) {
-      const caret = lineStart + nextBlock.length;
-      return { value: next, start: caret, end: caret };
-    }
-    return { value: next, start: lineStart, end: lineStart + nextBlock.length };
-  };
-}
+import {
+  EditorHistory,
+  type TextTransform,
+  transformCodeBlock,
+  transformDivider,
+  transformLines,
+  transformLink,
+  wrapSelection,
+} from "../editorFormat";
 
 export interface EditorHandle {
   /** Guarda la nota y devuelve si el guardado terminó correctamente. */
@@ -219,12 +133,7 @@ export default function Editor({
   const titleRef = useRef(fileName);
   const tagsRef = useRef<string[]>([]);
   const parsedRef = useRef<ParsedNote>({ sep: "\n", frontmatter: [], tags: [], body: "" });
-  const historyRef = useRef<{
-    past: { body: string; title: string; tags: string[] }[];
-    future: { body: string; title: string; tags: string[] }[];
-    lastAt: number;
-    lastKind: string;
-  }>({ past: [], future: [], lastAt: 0, lastKind: "" });
+  const historyRef = useRef(new EditorHistory({ limit: 200, mergeWindowMs: 700 }));
   currentPathRef.current = currentPath;
   bodyRef.current = body;
   titleRef.current = title;
@@ -235,16 +144,12 @@ export default function Editor({
 
   const syncHistoryFlags = () => {
     const h = historyRef.current;
-    setCanUndo(h.past.length > 0);
-    setCanRedo(h.future.length > 0);
+    setCanUndo(h.canUndo());
+    setCanRedo(h.canRedo());
   };
 
   const resetHistory = () => {
-    const h = historyRef.current;
-    h.past = [];
-    h.future = [];
-    h.lastKind = "";
-    h.lastAt = 0;
+    historyRef.current.reset();
     setCanUndo(false);
     setCanRedo(false);
   };
@@ -256,28 +161,17 @@ export default function Editor({
   });
 
   const pushHistory = (kind: string) => {
-    const h = historyRef.current;
-    const now = performance.now();
-    // Las pulsaciones seguidas del mismo tipo se agrupan en un solo paso.
-    if (h.lastKind === kind && now - h.lastAt < 700) {
-      h.lastAt = now;
-      return;
-    }
-    h.past.push(currentSnapshot());
-    if (h.past.length > 200) h.past.shift();
-    h.future = [];
-    h.lastKind = kind;
-    h.lastAt = now;
+    historyRef.current.push(currentSnapshot(), kind);
     syncHistoryFlags();
   };
 
   const applySnapshot = (snap: { body: string; title: string; tags: string[] }) => {
     bodyRef.current = snap.body;
     titleRef.current = snap.title;
-    tagsRef.current = snap.tags;
+    tagsRef.current = [...snap.tags];
     setBody(snap.body);
     setTitle(snap.title);
-    setTags(snap.tags);
+    setTags([...snap.tags]);
     const clean =
       composeNote(parsedRef.current, snap.tags, snap.body) === diskRef.current &&
       snap.title === savedTitleRef.current;
@@ -286,23 +180,15 @@ export default function Editor({
   };
 
   const undo = () => {
-    const h = historyRef.current;
-    const prev = h.past.pop();
+    const prev = historyRef.current.undo(currentSnapshot());
     if (!prev) return;
-    h.future.push(currentSnapshot());
-    h.lastKind = "";
-    h.lastAt = 0;
     applySnapshot(prev);
     syncHistoryFlags();
   };
 
   const redo = () => {
-    const h = historyRef.current;
-    const next = h.future.pop();
+    const next = historyRef.current.redo(currentSnapshot());
     if (!next) return;
-    h.past.push(currentSnapshot());
-    h.lastKind = "";
-    h.lastAt = 0;
     applySnapshot(next);
     syncHistoryFlags();
   };

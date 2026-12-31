@@ -49,12 +49,26 @@ struct AppState {
     pub(crate) recent_writes: Arc<Mutex<HashMap<String, Instant>>>,
 }
 
+const RECENT_WRITE_TTL_MS: u64 = 1500;
+
 pub(crate) fn mark_internal_write(writes: &Arc<Mutex<HashMap<String, Instant>>>, path: &str) {
+    mark_internal_write_at(writes, path, Instant::now());
+}
+
+fn mark_internal_write_at(writes: &Arc<Mutex<HashMap<String, Instant>>>, path: &str, now: Instant) {
     if let Ok(mut map) = writes.lock() {
-        let now = Instant::now();
-        map.retain(|_, at| now.duration_since(*at) < Duration::from_millis(1500));
+        prune_recent_writes(&mut map, now);
         map.insert(path.to_string(), now);
     }
+}
+
+fn prune_recent_writes(map: &mut HashMap<String, Instant>, now: Instant) {
+    map.retain(|_, at| now.duration_since(*at) < Duration::from_millis(RECENT_WRITE_TTL_MS));
+}
+
+fn is_recent_internal_write(map: &HashMap<String, Instant>, path: &str, now: Instant) -> bool {
+    map.get(path)
+        .is_some_and(|at| now.duration_since(*at) < Duration::from_millis(RECENT_WRITE_TTL_MS))
 }
 
 // ── Fase 0: Comandos base ───────────────────────────────────────────────
@@ -127,9 +141,9 @@ fn add_vault(
         if !event.paths.is_empty() {
             if let Ok(mut map) = writes.lock() {
                 let now = Instant::now();
-                map.retain(|_, at| now.duration_since(*at) < Duration::from_millis(1500));
+                prune_recent_writes(&mut map, now);
                 let all_internal = event.paths.iter().all(|p| {
-                    map.contains_key(&p.to_string_lossy().to_string())
+                    is_recent_internal_write(&map, &p.to_string_lossy().to_string(), now)
                 });
                 if all_internal {
                     return;
@@ -301,14 +315,19 @@ pub(crate) fn rename_in_index(state: &AppState, old_path: &str, new_path: &str) 
         .unwrap_or_default()
         .to_string_lossy()
         .to_string();
-    let _ = conn.execute(
+    let Ok(tx) = conn.unchecked_transaction() else { return };
+    // Las FK note_tags -> notes impiden actualizar el path en dos pasos;
+    // diferimos la comprobación hasta el commit, cuando ambos quedan coherentes.
+    let _ = tx.execute_batch("PRAGMA defer_foreign_keys = ON;");
+    let _ = tx.execute(
         "UPDATE notes SET path = ?1, name = ?2 WHERE path = ?3",
         params![new_path, name, old_path],
     );
-    let _ = conn.execute(
+    let _ = tx.execute(
         "UPDATE note_tags SET note_path = ?1 WHERE note_path = ?2",
         params![new_path, old_path],
     );
+    let _ = tx.commit();
 }
 
 #[tauri::command(async)]
@@ -614,4 +633,114 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error mientras se ejecutaba la aplicación Sefer");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::Connection;
+    use std::sync::{Arc, Mutex};
+
+    fn test_state() -> AppState {
+        let conn = Connection::open_in_memory().expect("db");
+        init_db(&conn).expect("schema");
+        AppState {
+            vaults: Mutex::new(Vec::new()),
+            db: Mutex::new(conn),
+            watchers: Mutex::new(Vec::new()),
+            recent_writes: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    fn insert_note(state: &AppState, path: &str, vault: &str, name: &str, content: &str) {
+        let conn = state.db.lock().unwrap();
+        let tags = extract_tags_from_frontmatter(content);
+        let preview = content.replace('\n', " ");
+        conn.execute(
+            "INSERT INTO notes (path, vault_path, name, preview, updated_at) VALUES (?1, ?2, ?3, ?4, 0)",
+            params![path, vault, name, preview],
+        )
+        .unwrap();
+        for tag in tags {
+            conn.execute(
+                "INSERT OR IGNORE INTO note_tags (note_path, tag) VALUES (?1, ?2)",
+                params![path, tag],
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn reindex_note_updates_only_existing_row() {
+        let state = test_state();
+        insert_note(&state, "/v/a.md", "/v", "a.md", "---\ntags: [old]\n---\nold body");
+        reindex_note(&state, "/v/a.md", "---\ntags: [nuevo]\n---\nnuevo cuerpo").unwrap();
+        let conn = state.db.lock().unwrap();
+        let preview: String = conn
+            .query_row("SELECT preview FROM notes WHERE path=?1", params!["/v/a.md"], |r| r.get(0))
+            .unwrap();
+        assert!(preview.contains("nuevo cuerpo"));
+        let tags: Vec<String> = conn
+            .prepare("SELECT tag FROM note_tags WHERE note_path=?1 ORDER BY tag")
+            .unwrap()
+            .query_map(params!["/v/a.md"], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(tags, vec!["nuevo"]);
+    }
+
+    #[test]
+    fn reindex_note_ignores_unknown_path() {
+        let state = test_state();
+        reindex_note(&state, "/v/nope.md", "hola").unwrap();
+        let conn = state.db.lock().unwrap();
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM notes", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn rename_in_index_updates_note_and_tags() {
+        let state = test_state();
+        insert_note(&state, "/v/a.md", "/v", "a.md", "---\ntags: [x]\n---\nbody");
+        rename_in_index(&state, "/v/a.md", "/v/b.md");
+        let conn = state.db.lock().unwrap();
+        let (path, name): (String, String) = conn
+            .query_row("SELECT path,name FROM notes", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!(path, "/v/b.md");
+        assert_eq!(name, "b.md");
+        let tag_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM note_tags WHERE note_path=?1", params!["/v/b.md"], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tag_count, 1);
+    }
+
+    #[test]
+    fn remove_from_index_removes_note_and_cascades_tags() {
+        let state = test_state();
+        insert_note(&state, "/v/a.md", "/v", "a.md", "---\ntags: [x]\n---\nbody");
+        remove_from_index(&state, "/v/a.md");
+        let conn = state.db.lock().unwrap();
+        let notes: i64 = conn.query_row("SELECT COUNT(*) FROM notes", [], |r| r.get(0)).unwrap();
+        let tags: i64 = conn.query_row("SELECT COUNT(*) FROM note_tags", [], |r| r.get(0)).unwrap();
+        assert_eq!(notes, 0);
+        assert_eq!(tags, 0);
+    }
+
+    #[test]
+    fn recent_write_expires_after_ttl() {
+        let mut map: HashMap<String, Instant> = HashMap::new();
+        let now = Instant::now();
+        map.insert("/v/a.md".to_string(), now - Duration::from_millis(2000));
+        prune_recent_writes(&mut map, now);
+        assert!(!is_recent_internal_write(&map, "/v/a.md", now));
+
+        let mut map2 = HashMap::new();
+        map2.insert("/v/a.md".to_string(), now - Duration::from_millis(200));
+        prune_recent_writes(&mut map2, now);
+        assert!(is_recent_internal_write(&map2, "/v/a.md", now));
+    }
 }
