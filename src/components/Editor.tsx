@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useI18n } from "../i18n";
 import { composeNote, normalizeTags, parseNote, sanitizeTag, type ParsedNote } from "../frontmatter";
-import { renderMarkdown } from "../markdown";
+import { renderMarkdownPreview } from "../markdown";
 import {
   EditorHistory,
   type TextTransform,
@@ -852,7 +852,47 @@ export default function Editor({
           {body.trim() ? (
             <div
               className="markdown-preview max-w-3xl"
-              dangerouslySetInnerHTML={{ __html: renderMarkdown(body) }}
+              dangerouslySetInnerHTML={{ __html: renderMarkdownPreview(body) }}
+              onClick={(e) => {
+                const target = e.target as HTMLElement;
+                const checkbox = target.closest('input[type="checkbox"]') as HTMLInputElement | null;
+                if (checkbox) {
+                  e.preventDefault();
+                  const listItem = checkbox.closest("li");
+                  const container = e.currentTarget;
+                  if (!listItem || !container.contains(listItem)) return;
+                  const items = Array.from(container.querySelectorAll('li.task-list-item'));
+                  const index = items.indexOf(listItem);
+                  if (index < 0) return;
+                  const lines = bodyRef.current.split(/\r?\n/);
+                  let seen = -1;
+                  for (let i = 0; i < lines.length; i++) {
+                    const m = /^(\s*[-*+]\s+)\[([ xX])\](\s+)/.exec(lines[i]);
+                    if (!m) continue;
+                    seen++;
+                    if (seen === index) {
+                      const checked = m[2].toLowerCase() === "x";
+                      lines[i] = `${m[1]}[${checked ? " " : "x"}]${m[3]}${lines[i].slice(m[0].length)}`;
+                      pushHistory("task");
+                      const next = lines.join("\n");
+                      bodyRef.current = next;
+                      setBody(next);
+                      markDirty();
+                      return;
+                    }
+                  }
+                  return;
+                }
+                const link = target.closest("a[href]") as HTMLAnchorElement | null;
+                if (!link) return;
+                const href = link.getAttribute("href") || "";
+                if (/^(https?:|mailto:)/i.test(href)) {
+                  e.preventDefault();
+                  void invoke("open_external_url", { url: href }).catch((err) => {
+                    console.error("No se pudo abrir enlace externo:", err);
+                  });
+                }
+              }}
             />
           ) : (
             <p className="text-sm text-mute">{t("editor.previewEmpty")}</p>

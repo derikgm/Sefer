@@ -536,6 +536,41 @@ fn get_notes_with_tags(
 
 /// Devuelve todos los tags únicos del vault desde el índice SQLite.
 #[tauri::command(async)]
+#[tauri::command(async)]
+fn open_external_url(url: String) -> Result<(), String> {
+    let parsed = url::Url::parse(&url).map_err(|e| format!("URL inválida: {e}"))?;
+    match parsed.scheme() {
+        "http" | "https" | "mailto" => {}
+        _ => return Err("Solo se permiten enlaces http/https/mailto".into()),
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(parsed.as_str())
+            .spawn()
+            .map_err(|e| format!("No se pudo abrir el enlace: {e}"))?;
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(parsed.as_str())
+            .spawn()
+            .map_err(|e| format!("No se pudo abrir el enlace: {e}"))?;
+        return Ok(());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", parsed.as_str()])
+            .spawn()
+            .map_err(|e| format!("No se pudo abrir el enlace: {e}"))?;
+        return Ok(());
+    }
+    #[allow(unreachable_code)]
+    Err("Plataforma no soportada".into())
+}
+
 fn get_all_tags(
     state: tauri::State<'_, AppState>,
     vault_path: String,
@@ -599,6 +634,7 @@ pub fn run() {
             rename_note,
             get_notes_with_tags,
             get_all_tags,
+            open_external_url,
             list_todo_lists,
             create_todo_list,
             update_todo_list,
