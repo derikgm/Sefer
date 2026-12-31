@@ -117,6 +117,12 @@ export default function Editor({
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [replaceQuery, setReplaceQuery] = useState("");
+  const [findIndex, setFindIndex] = useState(0);
+  const [showHelp, setShowHelp] = useState(false);
+  const findInputRef = useRef<HTMLInputElement>(null);
 
   const diskRef = useRef("");
   const currentPathRef = useRef(filePath);
@@ -227,6 +233,82 @@ export default function Editor({
     } catch {
       /* El índice de tags puede no estar listo todavía. */
     }
+  };
+
+  const findMatches = useMemo(() => {
+    if (!findQuery) return [] as number[];
+    const hay = body.toLowerCase();
+    const needle = findQuery.toLowerCase();
+    const out: number[] = [];
+    let pos = 0;
+    while (pos <= hay.length - needle.length) {
+      const idx = hay.indexOf(needle, pos);
+      if (idx === -1) break;
+      out.push(idx);
+      pos = idx + Math.max(1, needle.length);
+    }
+    return out;
+  }, [body, findQuery]);
+
+  const selectMatch = (index: number) => {
+    if (!findQuery || findMatches.length === 0) return;
+    const total = findMatches.length;
+    const next = ((index % total) + total) % total;
+    const start = findMatches[next];
+    const end = start + findQuery.length;
+    setFindIndex(next);
+    window.requestAnimationFrame(() => {
+      const ta = bodyTextareaRef.current;
+      if (!ta) return;
+      ta.focus();
+      ta.setSelectionRange(start, end);
+    });
+  };
+
+  const openFind = () => {
+    setFindOpen(true);
+    setShowHelp(false);
+    window.requestAnimationFrame(() => findInputRef.current?.focus());
+  };
+
+  const replaceCurrent = () => {
+    if (!findQuery || findMatches.length === 0) return;
+    const start = findMatches[findIndex] ?? findMatches[0];
+    if (start === undefined) return;
+    const before = bodyRef.current.slice(0, start);
+    const after = bodyRef.current.slice(start + findQuery.length);
+    const next = before + replaceQuery + after;
+    pushHistory("replace");
+    bodyRef.current = next;
+    setBody(next);
+    markDirty();
+    window.requestAnimationFrame(() => selectMatch(findIndex));
+  };
+
+  const replaceAllMatches = () => {
+    if (!findQuery) return;
+    const lower = bodyRef.current.toLowerCase();
+    const needle = findQuery.toLowerCase();
+    if (!lower.includes(needle)) return;
+    const parts: string[] = [];
+    let pos = 0;
+    while (pos < bodyRef.current.length) {
+      const idx = lower.indexOf(needle, pos);
+      if (idx === -1) {
+        parts.push(bodyRef.current.slice(pos));
+        break;
+      }
+      parts.push(bodyRef.current.slice(pos, idx));
+      parts.push(replaceQuery);
+      pos = idx + needle.length;
+    }
+    const next = parts.join("");
+    if (next === bodyRef.current) return;
+    pushHistory("replace");
+    bodyRef.current = next;
+    setBody(next);
+    markDirty();
+    setFindIndex(0);
   };
 
   // La identidad del editor es la pestaña: cargar solo al montar evita
@@ -418,18 +500,34 @@ export default function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vaultPath]);
 
-  // Atajos de la pestaña activa: guardar, deshacer/rehacer, formato y vista previa.
+  // Atajos de la pestaña activa: guardar, buscar, deshacer/rehacer, formato y vista previa.
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       const inBody = e.target === bodyTextareaRef.current;
+      const inFind = e.target === findInputRef.current;
       if (mod && key === "s") {
         e.preventDefault();
         if (!loading && !savingRef.current) {
           void performSave(false);
         }
+        return;
+      }
+      if (mod && key === "f") {
+        e.preventDefault();
+        openFind();
+        return;
+      }
+      if (!mod && (e.key === "?" || (e.key === "/" && e.shiftKey)) && !inBody && !inFind && !renaming && !addingTag) {
+        e.preventDefault();
+        setShowHelp((v) => !v);
+        return;
+      }
+      if ((inBody || inFind) && e.key === "Escape" && findOpen) {
+        e.preventDefault();
+        setFindOpen(false);
         return;
       }
       if (inBody && mod && (key === "z" || key === "y")) {
@@ -454,7 +552,7 @@ export default function Editor({
     return () => window.removeEventListener("keydown", onKeyDown);
     // performSave y applyBodyTransform usan el estado del render actual.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, loading, title, body, tags, parsed, currentPath, isMarkdown, preview]);
+  }, [active, loading, title, body, tags, parsed, currentPath, isMarkdown, preview, findOpen, renaming, addingTag, findIndex, findQuery, replaceQuery]);
 
   useEffect(() => {
     if (!menu) return;
@@ -795,6 +893,67 @@ export default function Editor({
       ) : (
         <div className="px-3 py-1.5 border-b border-line bg-surface text-[11px] text-mute shrink-0">
           {t("editorBar.txtNoTags")}
+        </div>
+      )}
+
+      {findOpen && (
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-line bg-surface shrink-0">
+          <input
+            ref={findInputRef}
+            value={findQuery}
+            onChange={(e) => { setFindQuery(e.target.value); setFindIndex(0); }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (e.shiftKey) selectMatch(findIndex - 1);
+                else selectMatch(findIndex);
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setFindOpen(false);
+              }
+            }}
+            placeholder={t("editor.findPlaceholder")}
+            className="h-7 px-2 text-xs rounded border border-line bg-base text-ink focus:outline-none focus:ring-1 focus:ring-accent-500 w-52"
+            aria-label={t("editor.find")}
+          />
+          <input
+            value={replaceQuery}
+            onChange={(e) => setReplaceQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); replaceCurrent(); } }}
+            placeholder={t("editor.replacePlaceholder")}
+            className="h-7 px-2 text-xs rounded border border-line bg-base text-ink focus:outline-none focus:ring-1 focus:ring-accent-500 w-52"
+          />
+          <span className="text-[11px] text-mute min-w-24">
+            {findQuery ? (findMatches.length > 0 ? t("editor.matches", { count: String(findMatches.length) }) : t("editor.noMatches")) : ""}
+          </span>
+          <button type="button" onClick={() => selectMatch(findIndex - 1)} className="px-2 py-1 text-xs rounded border border-line text-dim hover:text-ink hover:bg-hover">{t("editor.prevMatch")}</button>
+          <button type="button" onClick={() => selectMatch(findIndex + 1)} className="px-2 py-1 text-xs rounded border border-line text-dim hover:text-ink hover:bg-hover">{t("editor.nextMatch")}</button>
+          <button type="button" onClick={replaceCurrent} className="px-2 py-1 text-xs rounded border border-line text-dim hover:text-ink hover:bg-hover">{t("editor.replace")}</button>
+          <button type="button" onClick={replaceAllMatches} className="px-2 py-1 text-xs rounded border border-line text-dim hover:text-ink hover:bg-hover">{t("editor.replaceAll")}</button>
+          <button type="button" onClick={() => setFindOpen(false)} className="px-2 py-1 text-xs rounded border border-line text-dim hover:text-ink hover:bg-hover">{t("editor.closeFind")}</button>
+        </div>
+      )}
+
+      {showHelp && (
+        <div className="px-4 py-3 border-b border-line bg-surface shrink-0 text-xs text-ink">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div>
+              <p className="font-medium">{t("editor.helpTitle")}</p>
+              <p className="text-mute">{t("editor.helpBody")}</p>
+            </div>
+            <button type="button" onClick={() => setShowHelp(false)} className="px-2 py-1 rounded border border-line text-dim hover:text-ink hover:bg-hover">{t("common.close")}</button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-dim">
+            <div><span className="text-ink">Ctrl/Cmd+S</span> — {t("editor.shortcutSave")}</div>
+            <div><span className="text-ink">Ctrl/Cmd+F</span> — {t("editor.shortcutFind")}</div>
+            <div><span className="text-ink">Ctrl/Cmd+B</span> — {t("editor.shortcutBold")}</div>
+            <div><span className="text-ink">Ctrl/Cmd+I</span> — {t("editor.shortcutItalic")}</div>
+            <div><span className="text-ink">Ctrl/Cmd+K</span> — {t("editor.shortcutLink")}</div>
+            <div><span className="text-ink">Ctrl/Cmd+Z</span> — {t("editor.shortcutUndo")}</div>
+            <div><span className="text-ink">Ctrl/Cmd+Shift+Z / Ctrl+Y</span> — {t("editor.shortcutRedo")}</div>
+            <div><span className="text-ink">Ctrl/Cmd+E</span> — {t("editor.shortcutPreview")}</div>
+            <div><span className="text-ink">?</span> — {t("editor.shortcutHelp")}</div>
+          </div>
         </div>
       )}
 
