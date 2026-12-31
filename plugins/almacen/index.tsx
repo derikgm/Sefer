@@ -85,6 +85,18 @@ export function activate(api: PluginApi) {
           { value: "18", label: tr("almacen.fontLarge") },
         ],
       },
+      {
+        key: "markdownMode",
+        type: "select",
+        label: "Modo Markdown",
+        description: "Cómo se edita Markdown en Almacén.",
+        defaultValue: "wysiwyg",
+        options: [
+          { value: "wysiwyg", label: "WYSIWYG" },
+          { value: "split", label: "Live preview" },
+          { value: "source", label: "Código fuente" },
+        ],
+      },
     ],
   });
 

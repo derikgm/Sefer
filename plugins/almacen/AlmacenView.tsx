@@ -8,11 +8,12 @@ import {
 } from "react";
 import {
   listen,
+  setPluginSetting,
   useI18n,
   usePluginSetting,
   type PluginTabProps,
 } from "@sefer/plugin-sdk";
-import MarkdownEditor from "./MarkdownEditor";
+import MarkdownEditor, { type AlmacenMarkdownMode } from "./MarkdownEditor";
 import CanvasBoard from "./CanvasBoard";
 import FileTree, { type InlineRequest } from "./FileTree";
 import {
@@ -147,6 +148,12 @@ export default function AlmacenView({ vault }: PluginTabProps) {
   const autosave = usePluginSetting("almacen", "autosave", true);
   const showMinimap = usePluginSetting("almacen", "showMinimap", true);
   const fontSize = Number(usePluginSetting("almacen", "fontSize", "15"));
+  const storedMode = usePluginSetting("almacen", "markdownMode", "wysiwyg") as string;
+  const markdownMode: AlmacenMarkdownMode =
+    storedMode === "split" || storedMode === "source" ? storedMode : "wysiwyg";
+  const setMarkdownMode = (mode: AlmacenMarkdownMode) => {
+    setPluginSetting("almacen", "markdownMode", mode);
+  };
 
   const [entries, setEntries] = useState<AlmacenEntry[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -845,13 +852,37 @@ export default function AlmacenView({ vault }: PluginTabProps) {
         )}
 
         {active?.kind === "markdown" ? (
-          <div className="flex-1 overflow-y-auto min-h-0">
-            <MarkdownEditor
-              key={active.relativePath}
-              value={mdValue}
-              onChange={setMdValue}
-              fontSize={fontSize}
-            />
+          <div className="flex-1 min-h-0 flex flex-col">
+            <div className="px-4 py-2 border-b border-line bg-surface/60 flex items-center gap-2 shrink-0">
+              <span className="text-[11px] text-mute mr-1">Vista</span>
+              {([
+                ["wysiwyg", "WYSIWYG"],
+                ["split", "Live"],
+                ["source", "Código"],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setMarkdownMode(id)}
+                  className={`px-2 py-1 rounded text-[11px] border transition-colors ${
+                    markdownMode === id
+                      ? "bg-accent-500/15 text-accent-600 dark:text-accent-400 border-accent-500/30"
+                      : "text-dim border-line hover:text-ink hover:bg-hover"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="flex-1 overflow-y-auto min-h-0">
+              <MarkdownEditor
+                key={active.relativePath}
+                value={mdValue}
+                onChange={setMdValue}
+                fontSize={fontSize}
+                mode={markdownMode}
+              />
+            </div>
           </div>
         ) : active?.kind === "canvas" && canvasDoc ? (
           <CanvasBoard
