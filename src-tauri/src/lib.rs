@@ -534,8 +534,7 @@ fn get_notes_with_tags(
     Ok(notes)
 }
 
-/// Devuelve todos los tags únicos del vault desde el índice SQLite.
-#[tauri::command(async)]
+/// Abre un enlace externo en el navegador del sistema (solo http, https o mailto).
 #[tauri::command(async)]
 fn open_external_url(url: String) -> Result<(), String> {
     let parsed = url::Url::parse(&url).map_err(|e| format!("URL inválida: {e}"))?;
@@ -571,6 +570,8 @@ fn open_external_url(url: String) -> Result<(), String> {
     Err("Plataforma no soportada".into())
 }
 
+/// Devuelve todos los tags únicos del vault desde el índice SQLite.
+#[tauri::command(async)]
 fn get_all_tags(
     state: tauri::State<'_, AppState>,
     vault_path: String,
