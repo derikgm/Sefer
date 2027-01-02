@@ -26,6 +26,25 @@
   a `es` (ADR-0011); temas claro/oscuro/sistema y guardado automático opcional.
 - **Documentación publicable para autores de plugins**: `docs/PLUGINS.md` y sitio
   estático en `docs/site/`.
+- **Cierre seguro y sesión**: confirmación al cerrar la ventana del sistema si
+  hay cambios pendientes (`onCloseRequested` + `UnsavedChangesDialog`), banner
+  de error de guardado con **Reintentar** y persistencia de pestañas por vault
+  en `localStorage` revalidando que los archivos siguen existiendo.
+- **Edición Markdown en el editor de notas**: búsqueda y reemplazo (`Ctrl/Cmd+F`)
+  con contador, navegación y reemplazo de todas las coincidencias; apertura de
+  enlaces externos en el navegador mediante `open_external_url` con whitelist
+  `http`/`https`/`mailto`; checkboxes clicables en la vista previa
+  (`toggleTaskInMarkdown`, ignorando bloques de código); y ayuda de atajos con
+  `?`.
+- **Almacén — modos Markdown (ADR-0016)**: WYSIWYG, Live Preview (marcas de
+  sintaxis atenuadas fuera de la línea activa) y Código fuente con frontmatter.
+  La preferencia se guarda en ajustes del plugin (`split` antiguo → `live`),
+  los tres modos conservan frontmatter, CRLF y saltos de línea, y cambiar de
+  modo no pierde texto, cursor ni historial de deshacer.
+- **Calidad y CI**: Vitest con tests de `editorFormat`, frontmatter, render
+  Markdown/tareas y helpers de modos y resaltado de Almacén; tests Rust del
+  índice SQLite, `recent_writes` y whitelist de URL; flujo de GitHub Actions
+  con `tsc`, tests, builds y `cargo test`/`cargo check`.
 
 ### Cambiado
 - **Editor sin cabecera y con propiedades tipo Obsidian**: se retiró la barra
@@ -73,6 +92,6 @@
   de Tailwind ahora solo lee las fuentes (`*.{ts,tsx}`) y no el `dist/` anterior.
 
 ### Pendiente
-- Guardado al cerrar la ventana del sistema, indicador de error de guardado con
-  reintentos y persistencia de pestañas entre sesiones.
-- Modos Markdown de Almacén, Fase 6 (móvil), Fase 7 (sync), tests automatizados/CI.
+- Preferencias por nota/Vault (autoguardado y modo Markdown de Almacén por nota),
+  Fase 6 (móvil), Fase 7 (sync), recordatorios con la app cerrada y
+  distribución/firma.

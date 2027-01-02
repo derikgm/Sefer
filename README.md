@@ -22,6 +22,16 @@ npm install
 npm run tauri dev
 ```
 
+Validación local (lo mismo que ejecuta CI):
+
+```bash
+npx tsc --noEmit
+npm test
+npm run build
+npm run build:plugin
+cd src-tauri && cargo test && cargo check
+```
+
 ## Build
 
 ```bash
@@ -103,10 +113,18 @@ y la versión publicable en [docs/site/index.html](docs/site/index.html).
   acento dorado vivo, tema claro en blanco con dorado legible y token semántico
   `accent` compartido entre la app y los plugins (sin azules residuales).
 - **Markdown en notas normales**: vista previa renderizada para `.md` con
-  `Ctrl/Cmd+E`, menú contextual de formato (clic derecho) con encabezados,
-  listas, negrita, cursiva, código, citas, enlaces y más, y deshacer/rehacer
+  `Ctrl/Cmd+E`, búsqueda/reemplazo (`Ctrl/Cmd+F`), checkboxes clicables en la
+  vista previa, enlaces externos abiertos en el navegador, ayuda de atajos
+  (`?`), menú contextual de formato (clic derecho) con encabezados, listas,
+  negrita, cursiva, código, citas, enlaces y más, y deshacer/rehacer
   (`Ctrl/Cmd+Z`, `Ctrl+Shift+Z`) con historial propio. El guardado usa
   comandos Rust asíncronos e índice incremental para evitar bloqueos.
+- **Almacén con modos Markdown (ADR-0016)**: WYSIWYG, Live Preview con marcas
+  atenuadas y Código fuente con frontmatter, con preferencia persistida y sin
+  perder texto, cursor ni deshacer al cambiar de modo.
+- **Protección y sesión**: confirmación al cerrar la ventana con cambios
+  pendientes, banner de error de guardado con reintento y pestañas abiertas
+  persistentes por vault.
 - Riel de iconos con doble sidebar solo en Notas/Todos (los plugins y la
   sección Plugins ocupan todo el ancho), tema claro/oscuro/sistema, popover de
   Opciones con guardado automático, selector de idioma (español por defecto /

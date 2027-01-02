@@ -566,3 +566,57 @@ recompilar para distribuirlos.
     siendo portable y el undo del editor puede revertirla.
   - Los estilos de la vista previa viven en `src/index.css` con los tokens del
     tema, por lo que respetan claro/oscuro y la paleta blanco/carbón + dorado.
+
+---
+
+## ADR-0016 — Edición Markdown (búsqueda, enlaces, tareas) y modos de Almacén
+
+- **Estado:** aceptado (implementado)
+- **Contexto:** el cierre de los bloques 1–4 dejó pendientes varias piezas de
+  edición Markdown y el diseño de los modos de Almacén de `docs/ROADMAP.md` §5.
+  Se quería enriquecer el editor sin añadir dependencias pesadas (por ejemplo
+  CodeMirror), mantener el archivo `.md` idéntico si no se edita y conservar
+  frontmatter y saltos de línea en cualquier modo.
+- **Decisión:**
+  - **Búsqueda y reemplazo:** la lógica pura vive en `src/editorFormat.ts`
+    (`findMatches`, `wrapMatchIndex`, `replaceMatchAt`, `replaceAllMatches`)
+    con coincidencia literal sin distinguir mayúsculas. El editor usa `Ctrl/Cmd+F`,
+    mantiene el foco en el buscador al navegar/reemplazar y devuelve el foco al
+    cuerpo al cerrar con `Escape`.
+  - **Enlaces externos:** Rust expone `open_external_url` con el parser
+    `parse_external_url`, que solo admite `http`, `https` y `mailto`; el resto
+    de esquemas se rechaza antes de invocar al navegador del sistema.
+  - **Checklists en vista previa:** `toggleTaskInMarkdown(source, index)` en
+    `src/markdown.ts` alterna la casilla de la tarea indicada ignorando fences
+    de código (```/~~~). La vista previa distingue el clic en enlaces (que
+    tienen prioridad) del clic en checkbox o su etiqueta.
+  - **Almacén:** tres modos `wysiwyg`, `live` y `source`, normalizados por
+    `normalizeMarkdownMode` (el id legado `split` pasa a `live`). La preferencia
+    se guarda en los ajustes del plugin (`markdownMode`).
+  - `live` y `source` reutilizan un único `<textarea>` montado, de modo que
+    cambiar entre ambos conserva cursor, selección, scroll y el historial de
+    deshacer nativo. TipTap permanece montado oculto en esos modos para no
+    perder su estado ni su historial al volver a WYSIWYG.
+  - `live` pinta un overlay de solo lectura con `highlightMarkdownLines`: los
+    tokens conservan exactamente el texto original, usan la misma fuente
+    monoespaciada/tamaño/interlineado que el textarea y solo cambian color,
+    peso, cursiva o tachado; las marcas de sintaxis se atenúan fuera de la
+    línea activa y se ven completas en ella.
+  - `splitFrontmatter` y `composeMarkdown` (en `plugins/almacen/markdownModes.ts`)
+    cumplen `compose(split(x)) === x`, incluidos frontmatter vacío, cierre
+    `...`, CRLF y ausencia de salto final. Los callbacks del editor solo se
+    disparan con edición real, nunca desde efectos de sincronización, para que
+    abrir una nota no la marque como modificada.
+  - Al cambiar de modo se aproxima la posición del cursor entre el texto de
+    ProseMirror y el textarea.
+- **Consecuencias:**
+  - No se añaden dependencias pesadas: Live Preview se apoya en el DOM y en
+    tokens propios; el bundle de Almacén solo usa lo ya existente.
+  - Los tres modos conservan frontmatter y saltos de línea; el modo código
+    fuente incluye el YAML crudo y el WYSIWYG lo mantiene fuera del cuerpo.
+  - Las pruebas automatizadas cubren búsqueda/reemplazo, frontmatter, render
+    Markdown/tareas, whitelist de URL y helpers de modos/resaltado; los tests
+    manuales deben incluir abrir la misma nota en los tres modos sin editar y
+    comprobar que el archivo en disco no cambia.
+  - Queda como ampliación futura la preferencia de modo por nota y el
+    autoguardado por vault/nota; ambos fuera de este alcance.

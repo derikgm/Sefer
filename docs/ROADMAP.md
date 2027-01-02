@@ -27,14 +27,24 @@ las decisiones técnicas en `docs/ADR.md`.
 - **Atajo de guardado:** `Ctrl+S` / `Cmd+S` guarda la nota abierta.
 - **Ventana redimensionable sin mínimos:** `tauri.conf.json` no impone
   `minWidth`/`minHeight`, para poder revisar el diseño en anchos tipo móvil.
+- **Cierre de ventana seguro:** si hay cambios pendientes, `onCloseRequested`
+  muestra `UnsavedChangesDialog` (Guardar / Descartar / Cancelar); solo se
+  destruye la ventana con `destroy()` tras resolver la confirmación.
+- **Errores de guardado visibles:** un banner en el editor muestra el error y
+  ofrece **Reintentar** sin descartar el contenido local.
+- **Pestañas persistentes por vault:** las rutas abiertas se guardan en
+  `localStorage` por vault y se revalidan contra el disco al arrancar; las que
+  ya no existen se ignoran sin romper la sesión.
+- **Pruebas y CI:** Vitest cubre `src/editorFormat.ts` (transformaciones,
+  historial y búsqueda/reemplazo), `src/markdown.ts` (render y tareas),
+  frontmatter y los helpers de modos de Almacén; `cargo test` cubre el índice
+  SQLite, `recent_writes` y la whitelist de enlaces externos; GitHub Actions
+  ejecuta `tsc`, tests, builds y `cargo test`/`cargo check`.
 
 ### Pendiente / ampliaciones futuras
 
-- Guardar al cerrar la ventana del sistema si hay cambios pendientes (el cierre
-  de pestañas, de todas las pestañas y el cambio de vault ya piden confirmación).
-- Indicador de estado más rico (guardado correctamente / error de guardado) y
-  reintentos ante errores de disco.
-- Opciones por nota o por Vault, no solo globales.
+- Opciones por nota o por Vault, no solo globales (autoguardado por vault o
+  nota, y preferencia de modo Markdown por nota en Almacén).
 
 ---
 
@@ -285,37 +295,51 @@ la app mientras hay cambios locales, se muestra un aviso de conflicto.
 
 ## 5. Almacén: modos de vista del Markdown
 
-**Estado:** hito futuro anotado (no implementado). Depende de la evolución del
-editor Markdown del plugin Almacén (`MarkdownEditor.tsx`).
+**Estado:** implementado (ADR-0016). Los modos viven en
+`plugins/almacen/markdownModes.ts` (lógica pura con tests en
+`markdownModes.test.ts`) y en `plugins/almacen/MarkdownEditor.tsx`.
 
-La idea es ofrecer, como hace Obsidian, varias formas de ver una misma nota
-sin cambiar el archivo: el contenido sigue siendo el mismo `.md` en disco y
-solo cambia cómo se presenta (cambiar de modo no debe perder texto, cursor ni
-historial de deshacer).
+Se ofrece, como en Obsidian, varias formas de ver y editar una misma nota sin
+cambiar el archivo: el contenido sigue siendo el mismo `.md` en disco y solo
+cambia cómo se presenta. Cambiar de modo no pierde texto, cursor ni historial
+de deshacer.
 
-### Modos previstos
+### Modos implementados
 
-1. **Formateado (WYSIWYG):** lo actual — el Markdown se ve ya renderizado
-   (títulos, negritas, cursivas, listas, enlaces…) y se edita directamente.
-2. **Intermedio (estilo «Live Preview»):** se ve el Markdown en gran parte
-   formateado, pero las marcas de sintaxis aparecen donde interesan. Por
-   ejemplo, un `_ejemplo_` se ve en cursiva pero conservando los guiones
-   bajos (o mostrándolos al pasar el cursor / en la línea activa), de modo que
-   se entiende qué código hay detrás sin verlo todo como texto plano.
-3. **Código fuente (sin formatear):** el `.md` crudo (`_ejemplo_`, `**negrita**`,
-   `# título`, frontmatter incluido) en un editor de texto plano, sin
-   renderizar nada.
+1. **WYSIWYG:** TipTap (ProseMirror) con formato enriquecido serializado a
+   Markdown. El frontmatter YAML queda fuera del editor y se conserva intacto
+   al guardar.
+2. **Live Preview:** Markdown con formato en vivo sobre un `<textarea>` real y
+   un overlay resaltado por tokens. Las marcas de sintaxis se ven atenuadas en
+   las líneas inactivas y completas en la línea activa (por ejemplo `_ejemplo_`
+   muestra los guiones bajos y el texto en cursiva). No añade dependencias:
+   reutiliza el textarea con fuente monoespaciada, colores, peso y tachado.
+3. **Código fuente:** el `.md` crudo completo, frontmatter incluido, en el mismo
+   `<textarea>` que Live Preview.
 
-### Notas de diseño
+### Detalles de implementación
 
-- La preferencia de modo debería poder guardarse por nota o globalmente
-  (por ejemplo en los ajustes del plugin, como el tamaño de texto actual).
-- El modo intermedio es el más delicado: puede construirse como una variante
-  del editor WYSIWYG (mostrando marcas de sintaxis según contexto) o como una
-  vista de código con resaltado parcial. Conviene prototiparlo y comparar.
-- El modo código fuente puede reutilizar el editor de texto plano del núcleo o
-  un editor tipo CodeMirror/textarea con resaltado, sin añadir dependencias
-  pesadas sin justificarlo (ver regla de stack en `prompt.md`).
-- El frontmatter YAML y los saltos de línea deben conservarse igual que ahora
-  en los tres modos; los tests manuales deben incluir abrir la misma nota en los
-  tres modos y comprobar que el archivo en disco no cambia si no se edita.
+- Preferencia global en los ajustes del plugin (`markdownMode`), persistida al
+  instante; el id antiguo `split` se migra a `live` con
+  `normalizeMarkdownMode`. Queda pendiente poder elegirla por nota.
+- Live y código fuente comparten un único `<textarea>` montado: cambiar entre
+  ambos conserva cursor, selección, scroll y el historial de deshacer nativo.
+  TipTap permanece montado oculto en esos modos para conservar su estado e
+  historial al volver a WYSIWYG.
+- `splitFrontmatter` / `composeMarkdown` cumplen
+  `compose(split(x)) === x`: conservan frontmatter (incluidos vacío, cierre
+  `...`, CRLF y ausencia de salto final) y solo notifican cambios cuando el
+  usuario edita de verdad, así que abrir una nota no la marca como modificada.
+- Al cambiar de modo se mapea el cursor entre el texto de ProseMirror y el
+  textarea.
+- El overlay de Live conserva exactamente el texto original (`highlightMarkdownLines`
+  garantiza que la concatenación de tokens es la fuente), por lo que el cursor
+  coincide con lo pintado.
+
+### Pruebas manuales recomendadas
+
+- Abrir la misma nota en los tres modos sin editar y comprobar que el archivo en
+  disco no cambia (hash/`git status`), incluido un archivo con frontmatter CRLF.
+- Editar en Live y en Código fuente, deshacer con `Ctrl/Cmd+Z` y cambiar de modo
+  comprobando que el texto, el cursor y el scroll se mantienen.
+- Editar frontmatter en Código fuente y comprobar que se guarda tal cual.
