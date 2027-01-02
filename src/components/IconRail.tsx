@@ -108,10 +108,10 @@ export default function IconRail({ section, onSectionChange, theme, onCycleTheme
   return (
     <nav className="w-14 shrink-0 bg-surface border-r border-line flex flex-col items-center justify-between py-3" aria-label={t("nav.main")}>
       <div className="flex flex-col items-center gap-1.5">
-        <div className="w-10 h-10 rounded-xl bg-accent-500/15 text-accent-600 dark:text-accent-400 flex items-center justify-center" title={t("nav.appName")} aria-label={t("nav.appName")}>
+        <div className="w-9 h-9 rounded-xl bg-accent-500/15 text-accent-600 dark:text-accent-400 flex items-center justify-center" title={t("nav.appName")} aria-label={t("nav.appName")}>
           <AppMarkIcon />
         </div>
-        <div className="w-6 h-px bg-line my-1" />
+        <div className="w-6 h-px bg-line mb-1" />
         <button onClick={() => onSectionChange("notas")} className={railButtonClass(section === "notas")} title={t("nav.notes")} aria-label={t("nav.notes")} aria-current={section === "notas" ? "page" : undefined}>
           <PencilIcon />
         </button>
