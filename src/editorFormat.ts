@@ -162,3 +162,89 @@ export class EditorHistory {
 export function cloneSnapshot(snapshot: EditorSnapshot): EditorSnapshot {
   return { body: snapshot.body, title: snapshot.title, tags: [...snapshot.tags] };
 }
+
+/**
+ * Posiciones (no solapadas, sin distinguir mayúsculas) de `query` en `text`.
+ * La búsqueda es literal: caracteres como `.` o `*` no son expresiones regulares.
+ */
+export function findMatches(text: string, query: string): number[] {
+  if (!query) return [];
+  const hay = text.toLowerCase();
+  const needle = query.toLowerCase();
+  const out: number[] = [];
+  let pos = 0;
+  while (pos <= hay.length - needle.length) {
+    const idx = hay.indexOf(needle, pos);
+    if (idx === -1) break;
+    out.push(idx);
+    pos = idx + needle.length;
+  }
+  return out;
+}
+
+/** Normaliza un índice de coincidencia para que ciclo dentro de `0..total-1`. */
+export function wrapMatchIndex(index: number, total: number): number {
+  if (total <= 0) return 0;
+  return ((index % total) + total) % total;
+}
+
+export interface ReplaceMatchResult {
+  text: string;
+  /** Índice (en el nuevo listado de coincidencias) de la siguiente coincidencia. */
+  nextIndex: number;
+}
+
+/**
+ * Reemplaza la coincidencia indicada (con envoltura circular del índice) y
+ * devuelve el texto resultante y el índice de la siguiente coincidencia a
+ * seleccionar (la primera posterior al texto insertado, o la primera del todo).
+ */
+export function replaceMatchAt(
+  text: string,
+  query: string,
+  replacement: string,
+  index: number,
+): ReplaceMatchResult | null {
+  const matches = findMatches(text, query);
+  if (matches.length === 0) return null;
+  const start = matches[wrapMatchIndex(index, matches.length)];
+  if (start === undefined) return null;
+  const nextText =
+    text.slice(0, start) + replacement + text.slice(start + query.length);
+  const nextMatches = findMatches(nextText, query);
+  if (nextMatches.length === 0) {
+    return { text: nextText, nextIndex: 0 };
+  }
+  const searchAfter = start + replacement.length;
+  const following = nextMatches.findIndex((pos) => pos >= searchAfter);
+  return {
+    text: nextText,
+    nextIndex: following === -1 ? 0 : following,
+  };
+}
+
+/** Reemplaza todas las coincidencias literales y devuelve el texto y cuántas reemplazó. */
+export function replaceAllMatches(
+  text: string,
+  query: string,
+  replacement: string,
+): { text: string; count: number } {
+  if (!query) return { text, count: 0 };
+  const hay = text.toLowerCase();
+  const needle = query.toLowerCase();
+  const parts: string[] = [];
+  let pos = 0;
+  let count = 0;
+  while (pos <= text.length) {
+    const idx = hay.indexOf(needle, pos);
+    if (idx === -1) {
+      parts.push(text.slice(pos));
+      break;
+    }
+    parts.push(text.slice(pos, idx), replacement);
+    count += 1;
+    pos = idx + needle.length;
+  }
+  if (count === 0) return { text, count: 0 };
+  return { text: parts.join(""), count };
+}

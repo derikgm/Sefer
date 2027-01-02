@@ -534,14 +534,18 @@ fn get_notes_with_tags(
     Ok(notes)
 }
 
+fn parse_external_url(raw: &str) -> Result<url::Url, String> {
+    let parsed = url::Url::parse(raw).map_err(|e| format!("URL inválida: {e}"))?;
+    match parsed.scheme() {
+        "http" | "https" | "mailto" => Ok(parsed),
+        _ => Err("Solo se permiten enlaces http/https/mailto".into()),
+    }
+}
+
 /// Abre un enlace externo en el navegador del sistema (solo http, https o mailto).
 #[tauri::command(async)]
 fn open_external_url(url: String) -> Result<(), String> {
-    let parsed = url::Url::parse(&url).map_err(|e| format!("URL inválida: {e}"))?;
-    match parsed.scheme() {
-        "http" | "https" | "mailto" => {}
-        _ => return Err("Solo se permiten enlaces http/https/mailto".into()),
-    }
+    let parsed = parse_external_url(&url)?;
     #[cfg(target_os = "linux")]
     {
         std::process::Command::new("xdg-open")
@@ -779,5 +783,28 @@ mod tests {
         map2.insert("/v/a.md".to_string(), now - Duration::from_millis(200));
         prune_recent_writes(&mut map2, now);
         assert!(is_recent_internal_write(&map2, "/v/a.md", now));
+    }
+
+    #[test]
+    fn external_url_allows_http_https_and_mailto() {
+        assert!(parse_external_url("https://example.com/a?x=1").is_ok());
+        assert!(parse_external_url("http://localhost:1420/").is_ok());
+        assert!(parse_external_url("mailto:hola@example.com").is_ok());
+        assert!(parse_external_url("HTTPS://EXAMPLE.COM").is_ok());
+    }
+
+    #[test]
+    fn external_url_rejects_dangerous_or_invalid_urls() {
+        for raw in [
+            "javascript:alert(1)",
+            "data:text/html,<script>alert(1)</script>",
+            "file:///etc/passwd",
+            "ftp://example.com/archivo",
+            "smb://servidor/recurso",
+            "nota.md",
+            "",
+        ] {
+            assert!(parse_external_url(raw).is_err(), "debería rechazar: {raw}");
+        }
     }
 }

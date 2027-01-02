@@ -3,14 +3,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useI18n } from "../i18n";
 import { composeNote, normalizeTags, parseNote, sanitizeTag, type ParsedNote } from "../frontmatter";
-import { renderMarkdownPreview } from "../markdown";
+import { renderMarkdownPreview, toggleTaskInMarkdown } from "../markdown";
 import {
   EditorHistory,
   type TextTransform,
+  findMatches as findTextMatches,
+  replaceAllMatches as replaceAllTextMatches,
+  replaceMatchAt,
   transformCodeBlock,
   transformDivider,
   transformLines,
   transformLink,
+  wrapMatchIndex,
   wrapSelection,
 } from "../editorFormat";
 
@@ -235,78 +239,112 @@ export default function Editor({
     }
   };
 
-  const findMatches = useMemo(() => {
-    if (!findQuery) return [] as number[];
-    const hay = body.toLowerCase();
-    const needle = findQuery.toLowerCase();
-    const out: number[] = [];
-    let pos = 0;
-    while (pos <= hay.length - needle.length) {
-      const idx = hay.indexOf(needle, pos);
-      if (idx === -1) break;
-      out.push(idx);
-      pos = idx + Math.max(1, needle.length);
-    }
-    return out;
-  }, [body, findQuery]);
+  const findMatches = useMemo(
+    () => findTextMatches(body, findQuery),
+    [body, findQuery],
+  );
 
-  const selectMatch = (index: number) => {
-    if (!findQuery || findMatches.length === 0) return;
-    const total = findMatches.length;
-    const next = ((index % total) + total) % total;
-    const start = findMatches[next];
-    const end = start + findQuery.length;
-    setFindIndex(next);
+  useEffect(() => {
+    if (findIndex >= findMatches.length) setFindIndex(0);
+  }, [findMatches.length, findIndex]);
+
+  /**
+   * Selecciona la coincidencia que empieza en `start` y acerca su línea a la
+   * zona visible. Por defecto no roba el foco al buscador para poder pulsar
+   * Enter/Shift+Enter repetidamente; `focusEditor` se usa al cerrar el buscador.
+   */
+  const selectMatchRange = (
+    start: number,
+    length: number,
+    focusEditor = false,
+  ) => {
+    const end = start + length;
     window.requestAnimationFrame(() => {
       const ta = bodyTextareaRef.current;
       if (!ta) return;
-      ta.focus();
       ta.setSelectionRange(start, end);
+      if (focusEditor) {
+        ta.focus();
+        return;
+      }
+      const lineHeight = parseFloat(window.getComputedStyle(ta).lineHeight) || 20;
+      const line = bodyRef.current.slice(0, start).split("\n").length - 1;
+      const lineTop = line * lineHeight;
+      const lineBottom = lineTop + lineHeight;
+      if (lineTop < ta.scrollTop) {
+        ta.scrollTop = Math.max(0, lineTop - ta.clientHeight / 3);
+      } else if (lineBottom > ta.scrollTop + ta.clientHeight) {
+        ta.scrollTop = Math.max(0, lineBottom - ta.clientHeight + lineHeight * 2);
+      }
     });
   };
 
+  const selectMatch = (index: number) => {
+    const total = findMatches.length;
+    if (!findQuery || total === 0) return;
+    const next = wrapMatchIndex(index, total);
+    const start = findMatches[next];
+    if (start === undefined) return;
+    setFindIndex(next);
+    selectMatchRange(start, findQuery.length);
+  };
+
+  const closeFind = (focusEditor = true) => {
+    setFindOpen(false);
+    if (focusEditor) {
+      const matches = findTextMatches(bodyRef.current, findQuery);
+      const start = matches[wrapMatchIndex(findIndex, matches.length)];
+      window.requestAnimationFrame(() => {
+        const ta = bodyTextareaRef.current;
+        if (!ta) return;
+        ta.focus();
+        if (start !== undefined) {
+          ta.setSelectionRange(start, start + findQuery.length);
+        }
+      });
+    }
+  };
+
   const openFind = () => {
+    if (preview) setPreview(false);
     setFindOpen(true);
     setShowHelp(false);
     window.requestAnimationFrame(() => findInputRef.current?.focus());
   };
 
   const replaceCurrent = () => {
-    if (!findQuery || findMatches.length === 0) return;
-    const start = findMatches[findIndex] ?? findMatches[0];
-    if (start === undefined) return;
-    const before = bodyRef.current.slice(0, start);
-    const after = bodyRef.current.slice(start + findQuery.length);
-    const next = before + replaceQuery + after;
-    pushHistory("replace");
-    bodyRef.current = next;
-    setBody(next);
-    markDirty();
-    window.requestAnimationFrame(() => selectMatch(findIndex));
+    if (!findQuery) return;
+    const result = replaceMatchAt(
+      bodyRef.current,
+      findQuery,
+      replaceQuery,
+      findIndex,
+    );
+    if (!result) return;
+    if (result.text !== bodyRef.current) {
+      pushHistory("replace");
+      bodyRef.current = result.text;
+      setBody(result.text);
+      markDirty();
+    }
+    setFindIndex(result.nextIndex);
+    const nextMatches = findTextMatches(result.text, findQuery);
+    if (nextMatches.length > 0) {
+      const start = nextMatches[result.nextIndex] ?? nextMatches[0];
+      if (start !== undefined) selectMatchRange(start, findQuery.length);
+    }
   };
 
-  const replaceAllMatches = () => {
-    if (!findQuery) return;
-    const lower = bodyRef.current.toLowerCase();
-    const needle = findQuery.toLowerCase();
-    if (!lower.includes(needle)) return;
-    const parts: string[] = [];
-    let pos = 0;
-    while (pos < bodyRef.current.length) {
-      const idx = lower.indexOf(needle, pos);
-      if (idx === -1) {
-        parts.push(bodyRef.current.slice(pos));
-        break;
-      }
-      parts.push(bodyRef.current.slice(pos, idx));
-      parts.push(replaceQuery);
-      pos = idx + needle.length;
-    }
-    const next = parts.join("");
-    if (next === bodyRef.current) return;
+  const handleReplaceAll = () => {
+    const result = replaceAllTextMatches(
+      bodyRef.current,
+      findQuery,
+      replaceQuery,
+    );
+    if (result.count === 0 || result.text === bodyRef.current) return;
     pushHistory("replace");
-    bodyRef.current = next;
-    setBody(next);
+    bodyRef.current = result.text;
+    setBody(result.text);
     markDirty();
     setFindIndex(0);
   };
@@ -527,7 +565,7 @@ export default function Editor({
       }
       if ((inBody || inFind) && e.key === "Escape" && findOpen) {
         e.preventDefault();
-        setFindOpen(false);
+        closeFind();
         return;
       }
       if (inBody && mod && (key === "z" || key === "y")) {
@@ -901,15 +939,23 @@ export default function Editor({
           <input
             ref={findInputRef}
             value={findQuery}
-            onChange={(e) => { setFindQuery(e.target.value); setFindIndex(0); }}
+            onChange={(e) => {
+              const nextQuery = e.target.value;
+              setFindQuery(nextQuery);
+              setFindIndex(0);
+              const matches = findTextMatches(bodyRef.current, nextQuery);
+              if (nextQuery && matches[0] !== undefined) {
+                selectMatchRange(matches[0], nextQuery.length);
+              }
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
                 if (e.shiftKey) selectMatch(findIndex - 1);
-                else selectMatch(findIndex);
+                else selectMatch(findIndex + 1);
               } else if (e.key === "Escape") {
                 e.preventDefault();
-                setFindOpen(false);
+                closeFind();
               }
             }}
             placeholder={t("editor.findPlaceholder")}
@@ -924,13 +970,17 @@ export default function Editor({
             className="h-7 px-2 text-xs rounded border border-line bg-base text-ink focus:outline-none focus:ring-1 focus:ring-accent-500 w-52"
           />
           <span className="text-[11px] text-mute min-w-24">
-            {findQuery ? (findMatches.length > 0 ? t("editor.matches", { count: String(findMatches.length) }) : t("editor.noMatches")) : ""}
+            {findQuery
+              ? findMatches.length > 0
+                ? `${wrapMatchIndex(findIndex, findMatches.length) + 1}/${findMatches.length}`
+                : t("editor.noMatches")
+              : ""}
           </span>
           <button type="button" onClick={() => selectMatch(findIndex - 1)} className="px-2 py-1 text-xs rounded border border-line text-dim hover:text-ink hover:bg-hover">{t("editor.prevMatch")}</button>
           <button type="button" onClick={() => selectMatch(findIndex + 1)} className="px-2 py-1 text-xs rounded border border-line text-dim hover:text-ink hover:bg-hover">{t("editor.nextMatch")}</button>
           <button type="button" onClick={replaceCurrent} className="px-2 py-1 text-xs rounded border border-line text-dim hover:text-ink hover:bg-hover">{t("editor.replace")}</button>
-          <button type="button" onClick={replaceAllMatches} className="px-2 py-1 text-xs rounded border border-line text-dim hover:text-ink hover:bg-hover">{t("editor.replaceAll")}</button>
-          <button type="button" onClick={() => setFindOpen(false)} className="px-2 py-1 text-xs rounded border border-line text-dim hover:text-ink hover:bg-hover">{t("editor.closeFind")}</button>
+          <button type="button" onClick={handleReplaceAll} className="px-2 py-1 text-xs rounded border border-line text-dim hover:text-ink hover:bg-hover">{t("editor.replaceAll")}</button>
+          <button type="button" onClick={() => closeFind()} className="px-2 py-1 text-xs rounded border border-line text-dim hover:text-ink hover:bg-hover">{t("editor.closeFind")}</button>
         </div>
       )}
 
@@ -1014,43 +1064,35 @@ export default function Editor({
               dangerouslySetInnerHTML={{ __html: renderMarkdownPreview(body) }}
               onClick={(e) => {
                 const target = e.target as HTMLElement;
-                const checkbox = target.closest('input[type="checkbox"]') as HTMLInputElement | null;
-                if (checkbox) {
-                  e.preventDefault();
-                  const listItem = checkbox.closest("li");
-                  const container = e.currentTarget;
-                  if (!listItem || !container.contains(listItem)) return;
-                  const items = Array.from(container.querySelectorAll('li.task-list-item'));
-                  const index = items.indexOf(listItem);
-                  if (index < 0) return;
-                  const lines = bodyRef.current.split(/\r?\n/);
-                  let seen = -1;
-                  for (let i = 0; i < lines.length; i++) {
-                    const m = /^(\s*[-*+]\s+)\[([ xX])\](\s+)/.exec(lines[i]);
-                    if (!m) continue;
-                    seen++;
-                    if (seen === index) {
-                      const checked = m[2].toLowerCase() === "x";
-                      lines[i] = `${m[1]}[${checked ? " " : "x"}]${m[3]}${lines[i].slice(m[0].length)}`;
-                      pushHistory("task");
-                      const next = lines.join("\n");
-                      bodyRef.current = next;
-                      setBody(next);
-                      markDirty();
-                      return;
-                    }
+                const link = target.closest("a[href]") as HTMLAnchorElement | null;
+                if (link) {
+                  const href = link.getAttribute("href") || "";
+                  if (/^(https?:|mailto:)/i.test(href)) {
+                    e.preventDefault();
+                    void invoke("open_external_url", { url: href }).catch((err) => {
+                      console.error("No se pudo abrir enlace externo:", err);
+                    });
                   }
                   return;
                 }
-                const link = target.closest("a[href]") as HTMLAnchorElement | null;
-                if (!link) return;
-                const href = link.getAttribute("href") || "";
-                if (/^(https?:|mailto:)/i.test(href)) {
-                  e.preventDefault();
-                  void invoke("open_external_url", { url: href }).catch((err) => {
-                    console.error("No se pudo abrir enlace externo:", err);
-                  });
-                }
+                const checkbox = target.closest('input[type="checkbox"]') as HTMLInputElement | null;
+                const taskLabel = target.closest("label");
+                const clickable = checkbox
+                  ? checkbox.closest("li.task-list-item")
+                  : taskLabel?.closest("li.task-list-item") ?? null;
+                if (!clickable || (!checkbox && !taskLabel)) return;
+                e.preventDefault();
+                const container = e.currentTarget;
+                if (!container.contains(clickable)) return;
+                const items = Array.from(container.querySelectorAll("li.task-list-item"));
+                const index = items.indexOf(clickable);
+                if (index < 0) return;
+                const next = toggleTaskInMarkdown(bodyRef.current, index);
+                if (next === bodyRef.current) return;
+                pushHistory("task");
+                bodyRef.current = next;
+                setBody(next);
+                markDirty();
               }}
             />
           ) : (

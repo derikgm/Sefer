@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   EditorHistory,
+  findMatches,
+  replaceAllMatches,
+  replaceMatchAt,
+  wrapMatchIndex,
   transformCodeBlock,
   transformDivider,
   transformLines,
@@ -83,5 +87,48 @@ describe("EditorHistory", () => {
     s1.tags.push("mutado");
     const undone = h.undo({ body: "", title: "a.md", tags: [] });
     expect(undone?.tags).toEqual(["x"]);
+  });
+});
+
+describe("búsqueda y reemplazo", () => {
+  it("findMatches encuentra sin distinguir mayúsculas y sin solaparse", () => {
+    expect(findMatches("Hola hola HOLA", "hola")).toEqual([0, 5, 10]);
+    expect(findMatches("aaaa", "aa")).toEqual([0, 2]);
+    expect(findMatches("abc", "")).toEqual([]);
+    expect(findMatches("abc", "x")).toEqual([]);
+  });
+
+  it("findMatches trata caracteres especiales como literales", () => {
+    expect(findMatches("a.b a*b a.b", ".")).toEqual([1, 9]);
+    expect(findMatches("a*b a*b", "*")).toEqual([1, 5]);
+  });
+
+  it("wrapMatchIndex envuelve en ambos sentidos", () => {
+    expect(wrapMatchIndex(3, 3)).toBe(0);
+    expect(wrapMatchIndex(-1, 3)).toBe(2);
+    expect(wrapMatchIndex(0, 0)).toBe(0);
+  });
+
+  it("replaceMatchAt reemplaza la coincidencia indicada y apunta a la siguiente", () => {
+    const r = replaceMatchAt("foo foo foo", "foo", "bar", 1);
+    expect(r).toEqual({ text: "foo bar foo", nextIndex: 1 });
+    const last = replaceMatchAt("foo foo", "foo", "x", 1);
+    expect(last).toEqual({ text: "foo x", nextIndex: 0 });
+    expect(replaceMatchAt("abc", "z", "y", 0)).toBeNull();
+  });
+
+  it("replaceMatchAt no entra en bucle al reemplazar por texto que también coincide", () => {
+    const r = replaceMatchAt("a a", "a", "aa", 0);
+    expect(r).toEqual({ text: "aa a", nextIndex: 2 });
+  });
+
+  it("replaceAllMatches reemplaza todas y cuenta reemplazos", () => {
+    expect(replaceAllMatches("Uno UNO uno", "uno", "dos")).toEqual({
+      text: "dos dos dos",
+      count: 3,
+    });
+    expect(replaceAllMatches("abc", "z", "y")).toEqual({ text: "abc", count: 0 });
+    expect(replaceAllMatches("abc", "", "y")).toEqual({ text: "abc", count: 0 });
+    expect(replaceAllMatches("a.b.c", ".", "-")).toEqual({ text: "a-b-c", count: 2 });
   });
 });
