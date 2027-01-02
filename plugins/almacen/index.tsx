@@ -30,7 +30,7 @@ const tr = (key: string) => translate(getCurrentLanguage(), key);
 export const meta: SeferPluginMeta = {
   id: "almacen",
   name: tr("almacen.name"),
-  version: "0.1.0",
+  version: "0.2.0",
   description: tr("almacen.description"),
 };
 
@@ -88,13 +88,13 @@ export function activate(api: PluginApi) {
       {
         key: "markdownMode",
         type: "select",
-        label: "Modo Markdown",
-        description: "Cómo se edita Markdown en Almacén.",
+        label: tr("almacen.settingsMarkdownMode"),
+        description: tr("almacen.settingsMarkdownModeHelp"),
         defaultValue: "wysiwyg",
         options: [
-          { value: "wysiwyg", label: "WYSIWYG" },
-          { value: "split", label: "Live preview" },
-          { value: "source", label: "Código fuente" },
+          { value: "wysiwyg", label: tr("almacen.modeWysiwyg") },
+          { value: "live", label: tr("almacen.modeLive") },
+          { value: "source", label: tr("almacen.modeSource") },
         ],
       },
     ],

@@ -13,7 +13,7 @@ import {
   usePluginSetting,
   type PluginTabProps,
 } from "@sefer/plugin-sdk";
-import MarkdownEditor, { type AlmacenMarkdownMode } from "./MarkdownEditor";
+import MarkdownEditor from "./MarkdownEditor";
 import CanvasBoard from "./CanvasBoard";
 import FileTree, { type InlineRequest } from "./FileTree";
 import {
@@ -30,20 +30,12 @@ import {
   parentPath,
   replacePrefix,
 } from "./fileTree";
-
-function splitFrontmatter(raw: string): { frontmatter: string; body: string } {
-  const match = raw.match(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/);
-  if (!match) return { frontmatter: "", body: raw };
-  return {
-    frontmatter: match[0].replace(/\r?\n$/, ""),
-    body: raw.slice(match[0].length),
-  };
-}
-
-function composeMarkdown(frontmatter: string, body: string): string {
-  if (!frontmatter) return body;
-  return `${frontmatter}\n${body}`;
-}
+import {
+  composeMarkdown,
+  normalizeMarkdownMode,
+  splitFrontmatter,
+  type AlmacenMarkdownMode,
+} from "./markdownModes";
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -149,8 +141,7 @@ export default function AlmacenView({ vault }: PluginTabProps) {
   const showMinimap = usePluginSetting("almacen", "showMinimap", true);
   const fontSize = Number(usePluginSetting("almacen", "fontSize", "15"));
   const storedMode = usePluginSetting("almacen", "markdownMode", "wysiwyg") as string;
-  const markdownMode: AlmacenMarkdownMode =
-    storedMode === "split" || storedMode === "source" ? storedMode : "wysiwyg";
+  const markdownMode: AlmacenMarkdownMode = normalizeMarkdownMode(storedMode);
   const setMarkdownMode = (mode: AlmacenMarkdownMode) => {
     setPluginSetting("almacen", "markdownMode", mode);
   };
@@ -854,30 +845,35 @@ export default function AlmacenView({ vault }: PluginTabProps) {
         {active?.kind === "markdown" ? (
           <div className="flex-1 min-h-0 flex flex-col">
             <div className="px-4 py-2 border-b border-line bg-surface/60 flex items-center gap-2 shrink-0">
-              <span className="text-[11px] text-mute mr-1">Vista</span>
-              {([
-                ["wysiwyg", "WYSIWYG"],
-                ["split", "Live"],
-                ["source", "Código"],
-              ] as const).map(([id, label]) => (
+              {(
+                [
+                  ["wysiwyg", "modeWysiwygShort", "modeWysiwyg"],
+                  ["live", "modeLiveShort", "modeLive"],
+                  ["source", "modeSourceShort", "modeSource"],
+                ] as const
+              ).map(([id, shortKey, fullKey]) => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => setMarkdownMode(id)}
+                  aria-pressed={markdownMode === id}
+                  title={t(`almacen.${fullKey}`)}
                   className={`px-2 py-1 rounded text-[11px] border transition-colors ${
                     markdownMode === id
                       ? "bg-accent-500/15 text-accent-600 dark:text-accent-400 border-accent-500/30"
                       : "text-dim border-line hover:text-ink hover:bg-hover"
                   }`}
                 >
-                  {label}
+                  {t(`almacen.${shortKey}`)}
                 </button>
               ))}
             </div>
-            <div className="flex-1 overflow-y-auto min-h-0">
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
               <MarkdownEditor
                 key={active.relativePath}
                 value={mdValue}
+                frontmatter={mdFrontmatter}
+                onFrontmatterChange={setMdFrontmatter}
                 onChange={setMdValue}
                 fontSize={fontSize}
                 mode={markdownMode}
